@@ -230,7 +230,7 @@ const browserConfig: BuildOptions = {
         "browser_extension/browser_extension.ts",
         "browser_extension/settings/settings_tab.ts",
         "browser_extension/settings/content_script.ts",
-        "browser_extension/background_script.ts",
+        ...[web ? "browser_extension/background_script.ts" : []].flat(),
     ],
     format: "iife",
     outdir: "browser_extension/dist",
