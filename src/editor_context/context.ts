@@ -382,6 +382,14 @@ export const mathContext: Record<
         outer_end: node.to + InlineMathOffset.end,
         tree: node,
     }),
+    BlockMath: (node: SyntaxNode): EquationInfo => ({
+        type: MathMode.DollarDisplay,
+        outer_start: node.from + BracketMathOffset.start,
+        inner_start: node.from,
+        inner_end: node.to,
+        outer_end: node.to + BracketMathOffset.end,
+        tree: node,
+    }),
     ParenMath: (node: SyntaxNode): EquationInfo => ({
         type: MathMode.ParenInline,
         ...boundsFromOffset(node, ParenMathOffset),
