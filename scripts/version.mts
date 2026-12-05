@@ -1,12 +1,12 @@
 /// <reference types="node" />
 
-import { execSync } from "child_process";
 import { readFileSync, writeFileSync } from "fs";
+import { execInherit } from "./utils";
 
-execSync("npm run lint");
-execSync("npm run build:greasemonkey");
-execSync("npm run web:build");
-execSync("npm test");
+execInherit("npm run lint");
+execInherit("npm run build:greasemonkey");
+execInherit("npm run web:build");
+execInherit("npm test");
 
 const semanticBump = process.env.npm_package_version;
 
@@ -44,5 +44,5 @@ for (const file of files) {
     console.log(`Bumped version in ${file} to ${semanticBump}`);
 }
 
-execSync("npm run format");
-execSync("git add .");
+execInherit("npm run format");
+execInherit("git add .");

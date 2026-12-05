@@ -1,25 +1,13 @@
 /// <reference types="node" />
 
-import { execSync } from "child_process";
+import { execInherit } from "./utils";
 
-const UPSTREAM_REMOTE = "upstream";
-
-function set_version_suffix() {
-    execSync("git config --local version.suffix v");
-}
-function get_last_tag() {
-    const lastCreatedTag = execSync("git tag --sort=-version:refname ")
-        .toString()
-        .trim()
-        .split("\n")[0];
-    return lastCreatedTag;
-}
-function push_tag(tag: string) {
-    execSync(`git push "${UPSTREAM_REMOTE}" "${tag.replaceAll(/"/g, '\\"')}"`);
-    execSync(`git push "${UPSTREAM_REMOTE}" HEAD:main`);
+const UPSTREAM_REMOTE = process.env.GITHUB_UPSTREAM_REMOTE ?? "upstream";
+const tagVersion = process.env.npm_package_version;
+if (!tagVersion) {
+    console.error("Error: npm_package_version is not defined.");
+    process.exit(1);
 }
 
-set_version_suffix();
-
-const last_created_tag = get_last_tag();
-push_tag(last_created_tag);
+execInherit(`git push "${UPSTREAM_REMOTE}" "${tagVersion}"`);
+execInherit(`git push "${UPSTREAM_REMOTE}" HEAD~1:main`);

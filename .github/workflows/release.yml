@@ -7,16 +7,18 @@ on:
 
 jobs:
     build-browser-extension:
+        permissions:
+            id-token: write
+            contents: write
+            attestations: write
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v7
+              with:
+                  fetch-depth: 2
             - name: Check tag format
               id: check_tag
               run: |
-                  if [[ ! "${GITHUB_REF_NAME}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[a-zA-Z0-9]+)?$ ]]; then
-                    echo "Tag ${GITHUB_REF_NAME} is not of the form v<major>.<minor>.<patch>"
-                    exit 1
-                  fi
                   version=$(sed 's/^v//' <<< "${GITHUB_REF_NAME}")
                   echo "VERSION=${version}" >> $GITHUB_OUTPUT
                   git config user.name "github-actions[bot]"
@@ -48,7 +50,7 @@ jobs:
             - name: Parse CHANGELOG.md for Release Notes
               id: parse_changelog
               run: |
-                  VERSION=$(echo "${{ github.ref_name }}" | sed 's/^v//')
+                  VERSION=${{ steps.check_tag.outputs.VERSION }}
                   awk "/^## ${VERSION}/ {flag=1} /^## [0-9]/ && !/^## ${VERSION}/ {flag=0} flag" CHANGELOG.md | sed "s/^###/#/" | tail -n +2 > release_notes.md
                   RELEASE_NOTES=$(cat release_notes.md)
                   echo "RELEASE_NOTES<<EOF" >> $GITHUB_OUTPUT
@@ -74,9 +76,14 @@ jobs:
                   makeLatest: true
                   immutableCreate: true
                   artifacts: "browser_extension/artifacts/*.zip,browser_extension/artifacts/*.xpi,greasemonkey/dist/*.user.js"
+
+            - name: Push commit of tag
+              run: |
+                  git push origin $(git rev-list -n 1 ${{ github.ref_name }}):main
+
             - name: Update update_manifest.json
               run: |
-                  VERSION=$(echo "${{ github.ref_name }}" | sed 's/^v//')
+                  VERSION=${{ steps.check_tag.outputs.VERSION }}
                   npm run web:update_manifest $VERSION
                   git add browser_extension/update_manifest.json
                   git commit -m "chore: update manifest.json to $VERSION"
