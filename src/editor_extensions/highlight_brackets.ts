@@ -53,7 +53,7 @@ type BracketConcealment = {
 
 const bracket_delimiters = {
     "{": "}",
-    "[": "}",
+    "[": "]",
     "(": ")",
     "\\{": "\\}",
     // these don't neccessarily have to be paired: but they often do so we treat them like a pair.
@@ -169,49 +169,18 @@ function handleCtrlSeq(cursor: TreeCursor, doc: EquationText): BracketResult[] {
     return [bracket];
 }
 
-const openBraceMap = {
-    OpenBrace: "CloseBrace",
-    OpenBracket: "CloseBracket",
-    OpenParenMath: "CloseParenMath",
-};
-
 function handleOpenBrace(
     cursor: TreeCursor,
     doc: EquationText,
 ): BracketResult[] {
     const node = cursor.node;
     const open = node;
-    const closeName = openBraceMap[node.name as keyof typeof openBraceMap];
-    const inBetween: BracketResult[] = [];
-    while (cursor.nextSibling()) {
-        const sibling = cursor.node;
-        if (sibling && sibling.name === closeName) {
-            const close = sibling;
-            return [
-                {
-                    kind: "bracket",
-                    open,
-                    close,
-                    children: inBetween,
-                },
-            ];
-        } else if (sibling) {
-            const newDoc = new EquationText(
-                doc.eqn,
-                sibling.from,
-                sibling.to,
-                doc.offset,
-            );
-            inBetween.push(...traverseTree(sibling, newDoc));
-        }
-    }
     return [
         {
             kind: "error_open",
             open,
             bracket: doc.slice(open.from, open.to),
         },
-        ...inBetween,
     ];
 }
 
@@ -274,7 +243,8 @@ export function traverseTree(
             specs.push(...handleOpenBrace(cursor, doc));
         } else if (
             node.type.is(latex.CloseBrace) ||
-            node.type.is(latex.CloseBracket)
+            node.type.is(latex.CloseBracket) ||
+            node.type.is(latex.CloseParenMath)
         ) {
             specs.push({
                 kind: "error_close",
@@ -425,7 +395,7 @@ export function colorPairedBrackets(
     return { decorations, cached_equations };
 }
 
-function highlightCursorBrackets(view: EditorView) {
+export function highlightCursorBrackets(view: EditorView) {
     const widgets: Range<Decoration>[] = [];
     const selection = view.state.selection;
     const ranges = selection.ranges;
@@ -543,35 +513,35 @@ export const colorPairedBracketsPlugin = ViewPlugin.fromClass(
 const _colorPairedBracketsTheme = EditorView.baseTheme({
     [`${cmLightClass} .${COLOR_BRACKET_CLASS}-0, ${cmLightClass} .${COLOR_BRACKET_CLASS}-0 .cm-bracket`]:
         {
-            color: "#527aff",
+            color: "var(--latex-suite-color-bracket-0,#527aff)",
         },
     [`${cmDarkClass} .${COLOR_BRACKET_CLASS}-0, ${cmDarkClass} .${COLOR_BRACKET_CLASS}-0 .cm-bracket`]:
         {
-            color: "#47b8ff",
+            color: "var(--latex-suite-color-bracket-0,#47b8ff)",
         },
     [`${cmLightClass} .${COLOR_BRACKET_CLASS}-1, ${cmLightClass} .${COLOR_BRACKET_CLASS}-1 .cm-bracket`]:
         {
-            color: "#ff50b7",
+            color: "var(--latex-suite-color-bracket-1,#ff50b7)",
         },
     [`${cmDarkClass} .${COLOR_BRACKET_CLASS}-1, ${cmDarkClass} .${COLOR_BRACKET_CLASS}-1 .cm-bracket`]:
         {
-            color: "#ff55cd",
+            color: "var(--latex-suite-color-bracket-1,#ff55cd)",
         },
     [`${cmLightClass} .${COLOR_BRACKET_CLASS}-2, ${cmLightClass} .${COLOR_BRACKET_CLASS}-2 .cm-bracket`]:
         {
-            color: "#69ba00",
+            color: "var(--latex-suite-color-bracket-2,#69ba00)",
         },
     [`${cmDarkClass} .${COLOR_BRACKET_CLASS}-2, ${cmDarkClass} .${COLOR_BRACKET_CLASS}-2 .cm-bracket`]:
         {
-            color: "#73ff63",
+            color: "var(--latex-suite-color-bracket-2,#73ff63)",
         },
     [`${cmLightClass} .${MISMATCHED_BRACKET_CLASS}, ${cmLightClass} .${MISMATCHED_BRACKET_CLASS} .cm-bracket`]:
         {
-            color: "rgb(255 18 18 / 80%)",
+            color: "var(--latex-suite-mismatched-bracket,rgb(255 18 18 / 80%))",
         },
     [`${cmDarkClass} .${MISMATCHED_BRACKET_CLASS}, ${cmDarkClass} .${MISMATCHED_BRACKET_CLASS} .cm-bracket`]:
         {
-            color: "rgb(255 18 18 / 80%)",
+            color: "var(--latex-suite-mismatched-bracket,rgb(255 18 18 / 80%))",
         },
 });
 
@@ -599,21 +569,17 @@ export const highlightCursorBracketsPlugin = ViewPlugin.fromClass(
     { decorations: (v) => v.decorations },
 );
 
-const HIGHLIGHT_ACCENT_COLOR = "hsl(var(--accent-h) var(--accent-s)";
+const HIGHLIGHT_ACCENT_COLOR = "var(--accent-h) var(--accent-s)";
+const HIGHLIGHT_VARIABLE = "latex-suite-highlight-bracket";
 
 export const _highlightBracketsTheme = EditorView.baseTheme({
-    //todo: obsidian
-    "*": {
-        "--accent-h": "",
-        "--accent-s": "",
-    },
     [`${cmLightClass} .${HIGHLIGHTED_BRACKET_CLASS}, ${cmLightClass} .${HIGHLIGHTED_BRACKET_CLASS} [class^="${COLOR_BRACKET_CLASS}-"]`]:
         {
-            backgroundColor: `${HIGHLIGHT_ACCENT_COLOR} 40% / 30%)`,
+            backgroundColor: `var(--${HIGHLIGHT_VARIABLE},hsl(${HIGHLIGHT_ACCENT_COLOR} 40% / 30%))`,
         },
     [`${cmDarkClass} .${HIGHLIGHTED_BRACKET_CLASS}, ${cmDarkClass} .${HIGHLIGHTED_BRACKET_CLASS} [class^="${COLOR_BRACKET_CLASS}-"]`]:
         {
-            backgroundColor: `${HIGHLIGHT_ACCENT_COLOR} 70% / 60%)`,
+            backgroundColor: `var(--${HIGHLIGHT_VARIABLE},hsl(${HIGHLIGHT_ACCENT_COLOR} 70% / 60%))`,
         },
 });
 

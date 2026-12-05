@@ -12,7 +12,7 @@ const DEFAULT_MATHLESS_ARGS: MathlessMacroArgs = {
     restricted: [{ name: "operatorname", arguments: [0] }],
 };
 
-const EMPTY_MAPPING: RawConcealMapping = {
+export const EMPTY_MAPPING: RawConcealMapping = {
     not_remap: {},
     cmd_symbols: {},
     operators: {},
@@ -28,6 +28,7 @@ const EMPTY_MAPPING: RawConcealMapping = {
     mathbb: {},
     mathscrcal: {},
     mathfrak: {},
+    function_macros: {},
 };
 
 export const DEFAULT_SETTINGS = {
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS = {
     concealRevealTimeout: 0,
     concealLinewise: false,
     concealMaps: JSON.stringify(EMPTY_MAPPING, null, "\t"),
+    concealLogLevel: "off",
     colorPairedBracketsEnabled: true,
     highlightCursorBracketsEnabled: true,
     autofractionEnabled: true,
@@ -67,6 +69,7 @@ export const DEFAULT_SETTINGS = {
 
     // Raw settings
     autofractionExcludedEnvs: '[\n\t["^{", "}"],\n\t["\\\\pu{", "}"]\n]',
+    autofractionSpaceSymbols: "cdot",
     matrixShortcutsEnvNames:
         "pmatrix, cases, align, gather, bmatrix, Bmatrix, vmatrix, Vmatrix, array, matrix",
     matrixShortcutsMacroNames: "eqnarray",

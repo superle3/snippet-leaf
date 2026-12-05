@@ -5,7 +5,7 @@ import type { ConcealSpec } from "./conceal";
 import { type ConcealMapping } from "./conceal_maps";
 import type { TreeCursor } from "@lezer/common";
 import { type SyntaxNode } from "@lezer/common";
-import { cumulativeSum } from "src/utils/editor_utils";
+import { cumulativeSum, hasOwn } from "src/utils/editor_utils";
 import { EquationText, iterateTreeCursor } from "src/utils/tokenizer";
 import { getMathBoundsPlugin } from "src/editor_context/mathbounds";
 import { latex } from "src/parser/latex-terms";
@@ -18,7 +18,7 @@ export type MappingInfo = {
 const textModifiers = {
     mathbf: "cm-concealed-bold",
     boldsymbol: "cm-concealed-bold",
-    underline: "cm-concealed-underline",
+    // underline: "cm-concealed-underline",
     mathrm: "cm-concealed-mathrm",
     mathbb: undefined,
 } satisfies Record<string, string | undefined>;
@@ -27,26 +27,49 @@ const modifiers = {
     hat: "\u0302",
     dot: "\u0307",
     ddot: "\u0308",
-    overline: "\u0304",
+    // overline: "\u0304",
     bar: "\u0304",
     tilde: "\u0303",
     vec: "\u20D7",
+    overrightarrow: "\u20D7",
 } satisfies Record<string, string>;
 
 enum HandleResultKind {
     NotHandled,
     Handled,
+    RecursiveHandled,
 }
 
-type HandleConcealResult = {
-    spec: ConcealSpec;
-    kind: HandleResultKind;
-};
+type HandleConcealResult =
+    | {
+          spec: ConcealSpec;
+          kind: HandleResultKind.Handled;
+      }
+    | {
+          kind: HandleResultKind.NotHandled;
+      }
+    | {
+          spec: ConcealSpec[];
+          kind: HandleResultKind.RecursiveHandled;
+      };
 
-type HandleConcealResults = {
+function notHandled(): { kind: HandleResultKind.NotHandled } {
+    return { kind: HandleResultKind.NotHandled };
+}
+
+function handled(spec: ConcealSpec): {
+    spec: ConcealSpec;
+    kind: HandleResultKind.Handled;
+} {
+    return { spec, kind: HandleResultKind.Handled };
+}
+
+function recursiveHandled(spec: ConcealSpec[]): {
     spec: ConcealSpec[];
-    kind: HandleResultKind;
-};
+    kind: HandleResultKind.RecursiveHandled;
+} {
+    return { spec, kind: HandleResultKind.RecursiveHandled };
+}
 
 function extractMathArgument(node: SyntaxNode) {
     const mathArgumentNode = node.nextSibling;
@@ -92,6 +115,24 @@ function extractMathArgumentStar(node: SyntaxNode, doc: EquationText) {
         closeBraceNode,
     };
 }
+function extractShortTextArgument(node: SyntaxNode) {
+    const textArgumentNode = node.nextSibling;
+    if (!textArgumentNode || !textArgumentNode.type.is(latex.ShortTextArgument))
+        return null;
+    const openBraceNode = textArgumentNode.firstChild;
+    if (!openBraceNode || !openBraceNode.type.is(latex.OpenBrace)) return null;
+    const textNode = openBraceNode.nextSibling;
+    if (!textNode || !textNode.type.is(latex.ShortArg)) return null;
+    const closeBraceNode = textNode.nextSibling;
+    if (!closeBraceNode || !closeBraceNode.type.is(latex.CloseBrace))
+        return null;
+    return {
+        textArgumentNode,
+        openBraceNode,
+        textNode,
+        closeBraceNode,
+    };
+}
 
 function extractTextArgument(node: SyntaxNode) {
     const textArgumentNode = node.nextSibling;
@@ -119,9 +160,9 @@ function handleFrac({
 }: MacroHandlerOptions): HandleConcealResult {
     const node = cursor.node;
     const numeratorNode = extractMathArgument(node);
-    if (!numeratorNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!numeratorNode) return handled([]);
     const denominatorNode = extractMathArgument(numeratorNode.mathArgumentNode);
-    if (!denominatorNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!denominatorNode) return handled([]);
     const nominatorOpen = numeratorNode.openBraceNode;
     const nominatorClose = numeratorNode.closeBraceNode;
     const denominatorOpen = denominatorNode.openBraceNode;
@@ -136,7 +177,7 @@ function handleFrac({
                 text: maps.fractions[fractionContent],
             },
         ];
-        return { spec, kind: HandleResultKind.Handled };
+        return handled(spec);
     }
 
     const hideFrac = {
@@ -183,7 +224,66 @@ function handleFrac({
         convertOpenSecondSibling,
         convertCloseSecondSibling,
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
+}
+
+function handleOverline({
+    cursor,
+    doc,
+    maps,
+    macro,
+    macroMap,
+}: MacroHandlerOptions): HandleConcealResult {
+    const nodeRef = cursor.node;
+    const mathArgumentNode = extractMathArgument(nodeRef);
+    if (!mathArgumentNode) return handled([]);
+    const contentNode = mathArgumentNode.mathNode;
+    const sibling = mathArgumentNode.closeBraceNode;
+    const newDoc = new EquationText(
+        doc.eqn,
+        contentNode.from,
+        contentNode.to,
+        doc.offset,
+    );
+    const mathSpecs = traverseTree(contentNode, newDoc, { maps, macroMap });
+    const parentClassNumbers: { end: number; number: number }[] = [];
+
+    for (const spec of mathSpecs.flat(1)) {
+        const specClass = spec.class;
+        if (specClass && specClass.startsWith(`latex-suite-${macro}`)) {
+            const last = parentClassNumbers[parentClassNumbers.length - 1];
+            if (last && last.end >= spec.start) {
+                last.number++;
+            } else {
+                parentClassNumbers.push({ end: spec.end, number: 1 });
+            }
+        }
+    }
+    const parentClassNumber = Math.max(
+        ...parentClassNumbers.map((spec) => spec.number),
+        0,
+    );
+    const parentClass = `latex-suite-${macro} latex-suite-${macro}-${Math.min(parentClassNumber, 2)}`;
+    const spec: ConcealSpec = [
+        {
+            start: nodeRef.from,
+            end: contentNode.from,
+            text: "",
+        },
+        {
+            start: contentNode.from,
+            end: contentNode.to,
+            text: doc.slice(contentNode.from, contentNode.to),
+            class: parentClass,
+            marks: true,
+        },
+        {
+            start: contentNode.to,
+            end: sibling.to,
+            text: "",
+        },
+    ];
+    return recursiveHandled([spec, ...mathSpecs]);
 }
 
 function handleModifier({
@@ -196,14 +296,14 @@ function handleModifier({
     const nodeRef = cursor.node;
     const modifier = modifiers[macro as keyof typeof modifiers];
     const mathArgumentNode = extractMathArgument(nodeRef);
-    if (!mathArgumentNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!mathArgumentNode) return handled([]);
     const contentNode = mathArgumentNode.mathNode;
     const sibling = mathArgumentNode.closeBraceNode;
     const content = doc.slice(contentNode.from, contentNode.to);
     const symbol = /^[A-Za-z]$/.test(content)
         ? content
         : content[0] === "\\" && greek[content.slice(1)];
-    if (!symbol) return { spec: [], kind: HandleResultKind.Handled };
+    if (!symbol) return handled([]);
     doc.moveTo(cursor, sibling.to, 1);
     doc.skipCursorMove = true;
     const spec = [
@@ -214,7 +314,7 @@ function handleModifier({
             class: "latex-suite-unicode",
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function getLimitLength(cursor: TreeCursor, doc: EquationText) {
@@ -238,7 +338,7 @@ function handleBracket({
     maps,
 }: MacroHandlerOptions): HandleConcealResult {
     const symbol = maps.brackets[macro];
-    if (!symbol) return { spec: [], kind: HandleResultKind.Handled };
+    if (!symbol) return handled([]);
     const spec = [
         {
             start: cursor.from,
@@ -247,7 +347,7 @@ function handleBracket({
             class: "cm-bracket",
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleBraKet({
@@ -259,7 +359,7 @@ function handleBraKet({
     const vert = "|";
     const node = cursor.node;
     const mathArgument = extractMathArgument(node);
-    if (!mathArgument) return { spec: [], kind: HandleResultKind.Handled };
+    if (!mathArgument) return handled([]);
     const close = mathArgument.closeBraceNode;
     const open = mathArgument.openBraceNode;
 
@@ -272,7 +372,7 @@ function handleBraKet({
         { start: close.from, end: close.to, text: right },
     ];
 
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleOperator({
@@ -290,7 +390,7 @@ function handleOperator({
             class: "cm-concealed-mathrm cm-variable-2",
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleLeftRight({
@@ -301,7 +401,7 @@ function handleLeftRight({
     const { leftrightBrackets, brackets } = maps;
     const from = cursor.from;
     const peekCursor = cursor.node.cursor();
-    if (!peekCursor.next()) return { spec: [], kind: HandleResultKind.Handled };
+    if (!peekCursor.next()) return handled([]);
     const rawSymbol = doc.slice(peekCursor.from, peekCursor.to);
     const symbol =
         leftrightBrackets[rawSymbol] ||
@@ -317,10 +417,70 @@ function handleLeftRight({
                 class: "cm-bracket",
             },
         ];
-        return { spec, kind: HandleResultKind.Handled };
+        return handled(spec);
     }
-    return { spec: [], kind: HandleResultKind.NotHandled };
+    return notHandled();
 }
+
+function handleTextColor({
+    cursor,
+    doc,
+}: MacroHandlerOptions): HandleConcealResult {
+    const shortTextArgumentNode = extractShortTextArgument(cursor.node);
+    if (!shortTextArgumentNode) return handled([]);
+    const mathArgumentNode = extractMathArgument(
+        shortTextArgumentNode.textArgumentNode,
+    );
+    if (!mathArgumentNode) return handled([]);
+    const color = doc.slice(
+        shortTextArgumentNode.textNode.from,
+        shortTextArgumentNode.textNode.to,
+    );
+    const start = cursor.from;
+    return handled([
+        {
+            start,
+            end: mathArgumentNode.mathNode.from,
+            text: "",
+        },
+        {
+            start,
+            end: mathArgumentNode.mathArgumentNode.to,
+            text: doc.slice(
+                mathArgumentNode.mathNode.from,
+                mathArgumentNode.mathNode.to,
+            ),
+            class: "cm-concealed-text-color",
+            marks: true,
+            style: `color: ${color};`,
+        },
+        {
+            start: mathArgumentNode.mathNode.to,
+            end: mathArgumentNode.mathArgumentNode.to,
+            text: "",
+        },
+    ]);
+}
+
+// function flattenSpecs(
+// 	mathSpecs: ConcealSpec[],
+// 	{from, to}: CMBound,
+// 	doc: EquationText,
+// ): ConcealSpec {
+// 		if (spec.replacements) {
+// 			const newDoc = new EquationText(
+// 				doc.eqn,
+// 				spec.start,
+// 				spec.end,
+// 				doc.offset
+// 			);
+// 			replacements.push(...flattenSpecs([spec.replacements], {from: spec.start, to: spec.end}, newDoc));
+// 		} else {
+// 			replacements.push(spec);
+// 		}
+// 		startPos = spec.end;
+
+// }
 
 /**
  * helper for getting the first unicode grapheme cluster,
@@ -341,14 +501,14 @@ function handleSubSup({
     cursor,
     maps,
     macroMap,
-}: MacroHandlerOptions): HandleConcealResults {
+}: MacroHandlerOptions): HandleConcealResult {
     const nodeRef = cursor.node;
     const endChar = doc.slice(
         Math.max(nodeRef.from, nodeRef.to - 1),
         nodeRef.to,
     );
-    if (endChar !== "_" && endChar !== "^")
-        return { spec: [], kind: HandleResultKind.NotHandled };
+    if (endChar !== "_" && endChar !== "^") return notHandled();
+    if (hasOwn(maps.function_macros, endChar)) return notHandled();
     const start = nodeRef.to - 1;
     const type = endChar === "_" ? "sub" : "sup";
     const allowed_names = [
@@ -359,10 +519,10 @@ function handleSubSup({
         "Number",
     ];
     const peekCursor = cursor.node.cursor();
-    if (!peekCursor.next()) return { spec: [], kind: HandleResultKind.Handled };
+    if (!peekCursor.next()) return handled([]);
     const nextNode = peekCursor.node;
     if (!allowed_names.includes(nextNode.name)) {
-        return { spec: [], kind: HandleResultKind.NotHandled };
+        return notHandled();
     }
     if (nextNode.name === "MathChar" || nextNode.name === "Number") {
         const fullText = doc.slice(nextNode.from, nextNode.to);
@@ -376,10 +536,7 @@ function handleSubSup({
             class: "cm-number",
             elementType: type,
         };
-        return {
-            spec: [[spec]],
-            kind: HandleResultKind.Handled,
-        };
+        return handled([spec]);
     }
 
     const newDoc = new EquationText(
@@ -410,7 +567,7 @@ function handleSubSup({
     doc.moveTo(cursor, nextNode.to, 1);
     doc.skipCursorMove = true;
     if (skipFull) {
-        return { spec: [...recursed_specs], kind: HandleResultKind.Handled };
+        return recursiveHandled(recursed_specs);
     }
     textArray.push(doc.slice(maxEnd, nextNode.to - Number(isGroup)));
 
@@ -423,7 +580,7 @@ function handleSubSup({
             elementType: type,
         },
     ];
-    return { spec: [spec, ...recursed_specs], kind: HandleResultKind.Handled };
+    return recursiveHandled([spec, ...recursed_specs]);
 }
 
 function handleOperatorName({
@@ -433,12 +590,12 @@ function handleOperatorName({
     const nodeRef = cursor.node;
     const mathArgumentNode =
         extractMathArgument(nodeRef) || extractMathArgumentStar(nodeRef, doc);
-    if (!mathArgumentNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!mathArgumentNode) return handled([]);
     const contentNode = mathArgumentNode.mathNode;
     const close = mathArgumentNode.closeBraceNode;
     const text = doc.slice(contentNode.from, contentNode.to);
     if (/[^A-Za-z]/.test(text)) {
-        return { spec: [], kind: HandleResultKind.Handled };
+        return handled([]);
     }
     doc.moveTo(cursor, close.to, 1);
     doc.skipCursorMove = true;
@@ -451,13 +608,13 @@ function handleOperatorName({
             class: "cm-concealed-mathrm cm-variable-2",
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleSet({ cursor, doc }: MacroHandlerOptions): HandleConcealResult {
     const nodeRef = cursor.node;
     const mathArgumentNode = extractMathArgument(nodeRef);
-    if (!mathArgumentNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!mathArgumentNode) return handled([]);
     const open = mathArgumentNode.openBraceNode;
     const close = mathArgumentNode.closeBraceNode;
     doc.moveTo(cursor, open.to, 1);
@@ -482,18 +639,18 @@ function handleSet({ cursor, doc }: MacroHandlerOptions): HandleConcealResult {
     };
 
     const spec = [hideSet, openBrace, closeBrace];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleText({ cursor, doc }: MacroHandlerOptions): HandleConcealResult {
     const nodeRef = cursor.node;
     const textArgumentNode = extractTextArgument(nodeRef);
-    if (!textArgumentNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!textArgumentNode) return handled([]);
     const contentNode = textArgumentNode.textNode;
     const close = textArgumentNode.closeBraceNode;
     const textContent = doc.slice(contentNode.from, contentNode.to);
     if (/[^A-Za-z0-9-.!?() ]/.test(textContent)) {
-        return { spec: [], kind: HandleResultKind.Handled };
+        return handled([]);
     }
     doc.moveTo(cursor, close.to, 1);
     doc.skipCursorMove = true;
@@ -506,7 +663,7 @@ function handleText({ cursor, doc }: MacroHandlerOptions): HandleConcealResult {
             class: "cm-concealed-mathrm cm-variable-2",
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleMathcal({
@@ -517,7 +674,7 @@ function handleMathcal({
     const mathscrcal = maps.mathscrcal;
     const nodeRef = cursor.node;
     const mathArgumentNode = extractMathArgument(nodeRef);
-    if (!mathArgumentNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!mathArgumentNode) return handled([]);
     const contentNode = mathArgumentNode.mathNode;
     const close = mathArgumentNode.closeBraceNode;
     const mappedChars = doc
@@ -525,7 +682,7 @@ function handleMathcal({
         .split("")
         .map((char) => mathscrcal[char]);
     if (mappedChars.some((char) => !char)) {
-        return { spec: [], kind: HandleResultKind.Handled };
+        return handled([]);
     }
     doc.moveTo(cursor, close.to, 1);
     doc.skipCursorMove = true;
@@ -537,7 +694,7 @@ function handleMathcal({
             text: mappedChars.join(""),
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleTextModifiers({
@@ -549,7 +706,7 @@ function handleTextModifiers({
     const { greek, mathbb } = maps;
     const nodeRef = cursor.node;
     const mathArgumentNode = extractMathArgument(nodeRef);
-    if (!mathArgumentNode) return { spec: [], kind: HandleResultKind.Handled };
+    if (!mathArgumentNode) return handled([]);
     const contentNode = mathArgumentNode.mathNode;
     const sibling = mathArgumentNode.closeBraceNode;
     let content = doc.slice(contentNode.from, contentNode.to);
@@ -562,7 +719,7 @@ function handleTextModifiers({
                 (tempContent = greek[content.slice(1)])
             )
         ) {
-            return { spec: [], kind: HandleResultKind.Handled };
+            return handled([]);
         }
         content = tempContent;
     }
@@ -582,7 +739,7 @@ function handleTextModifiers({
             class: textModifiers[macro as keyof typeof textModifiers],
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleNot({
@@ -593,13 +750,13 @@ function handleNot({
     const { not_remap } = maps;
     const notFrom = cursor.from;
     const peekCursor = cursor.node.cursor();
-    if (!peekCursor.next()) return { spec: [], kind: HandleResultKind.Handled };
+    if (!peekCursor.next()) return handled([]);
     const sibling = peekCursor.node;
-    const to = cursor.to;
+    const to = sibling.to;
     const symbol = doc.slice(sibling.from + 1, sibling.to);
     const notSymbol = not_remap[symbol];
     if (!notSymbol) {
-        return { spec: [], kind: HandleResultKind.Handled };
+        return handled([]);
     }
     doc.moveTo(cursor, sibling.to, 1);
     doc.skipCursorMove = true;
@@ -610,7 +767,7 @@ function handleNot({
             text: notSymbol,
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 function handleAllSymbols({
@@ -621,7 +778,7 @@ function handleAllSymbols({
 }: MacroHandlerOptions): HandleConcealResult {
     const { ALL_SYMBOLS } = maps;
     const symbol = ALL_SYMBOLS[macro];
-    if (!symbol) return { spec: [], kind: HandleResultKind.Handled };
+    if (!symbol) return handled([]);
     const nodeRef = cursor.node;
     const end = getLimitLength(cursor, doc);
     const spec = [
@@ -631,7 +788,7 @@ function handleAllSymbols({
             text: symbol,
         },
     ];
-    return { spec, kind: HandleResultKind.Handled };
+    return handled(spec);
 }
 
 const fractionsMacro = ["frac", "dfrac", "tfrac", "gfrac"];
@@ -656,6 +813,9 @@ export function createMacroMap(maps: ConcealMapping): MacroHandlerMap {
         text: handleText,
         set: handleSet,
         operatorname: handleOperatorName,
+        textcolor: handleTextColor,
+        overline: handleOverline,
+        underline: handleOverline,
     };
     for (const macro of Object.keys(modifiers)) {
         macroMap[macro] = handleModifier;
@@ -672,11 +832,14 @@ export function createMacroMap(maps: ConcealMapping): MacroHandlerMap {
     for (const macro of braketMacro) {
         macroMap[macro] = handleBraKet;
     }
-    for (const macro of Object.keys(maps.operators)) {
+    for (const macro of maps.operators) {
         macroMap[macro] = handleOperator;
     }
     for (const macro of Object.keys(maps.ALL_SYMBOLS)) {
         macroMap[macro] = handleAllSymbols;
+    }
+    for (const macro of Object.keys(maps.function_macros)) {
+        delete macroMap[macro];
     }
     return macroMap;
 }
@@ -689,19 +852,19 @@ function traverseTree(
     const specs: ConcealSpec[] = [];
     for (const cursor of iterateTreeCursor(topNode, doc)) {
         const nodeRef = cursor.node;
-        if (nodeRef.name.endsWith("CtrlSeq")) {
+        if (
+            nodeRef.name.endsWith("CtrlSeq") ||
+            nodeRef.name.endsWith("CtrlSym")
+        ) {
             const macro = doc.slice(nodeRef.from + 1, nodeRef.to);
             const handler = macroMap[macro];
             if (handler) {
-                const { spec, kind } = handler({
-                    cursor,
-                    doc,
-                    macro,
-                    maps,
-                    macroMap,
-                });
-                if (kind === HandleResultKind.Handled) {
-                    specs.push(spec);
+                const result = handler({ cursor, doc, macro, maps, macroMap });
+                if (result.kind === HandleResultKind.Handled) {
+                    specs.push(result.spec);
+                    continue;
+                } else if (result.kind === HandleResultKind.RecursiveHandled) {
+                    specs.push(...result.spec);
                     continue;
                 }
             }
@@ -714,8 +877,11 @@ function traverseTree(
                 macroMap,
                 macro: doc.slice(nodeRef.from, nodeRef.to),
             });
-            if (subSupSpec.kind === HandleResultKind.Handled) {
+            if (subSupSpec.kind === HandleResultKind.RecursiveHandled) {
                 specs.push(...subSupSpec.spec);
+                continue;
+            } else if (subSupSpec.kind === HandleResultKind.Handled) {
+                specs.push(subSupSpec.spec);
                 continue;
             }
         }

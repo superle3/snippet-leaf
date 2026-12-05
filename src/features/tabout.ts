@@ -164,11 +164,19 @@ export const reversetabout = (view: EditorView): boolean => {
                 return true;
             }
         } else if (
-            cursor.name.contains("CtrlSeq") &&
+            cursor.name.includes("CtrlSeq") &&
             openingSymbols.has(doc.slice(cursor.from, cursor.to))
         ) {
             setCursor(view, cursor.from);
             return true;
+        }
+    }
+    const settings = getLatexSuiteConfig(view);
+    if (!settings.taboutExitEquationOnlyOnEOL) {
+        setCursor(view, bounds.outer_start);
+    } else {
+        if (doc.slice(doc.from, ctx.pos).trim().length === 0) {
+            setCursor(view, bounds.outer_start);
         }
     }
     return false;

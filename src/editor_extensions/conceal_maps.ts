@@ -194,7 +194,7 @@ export const cmd_symbols: { [name: string]: string } = {
     "ldots": "…",
     "le": "≤",
     "leadsto": "⇝",
-    "left": "",
+    // "left": "",
     "Leftarrow": "⇐",
     "leftarrow": "←",
     "leftarrowtail": "↢",
@@ -334,7 +334,7 @@ export const cmd_symbols: { [name: string]: string } = {
     "real": "ℜ",
     "restriction": "↾",
     "rhd": "⊳",
-    "right": "",
+    // "right": "",
     "Rightarrow": "⇒",
     "rightarrow": "→",
     "rightarrowtail": "↣",
@@ -587,6 +587,7 @@ export const cmd_symbols: { [name: string]: string } = {
     "textwon": "₩",
     "textyen": "¥",
     "textzerooldstyle": "0",
+    "\\": "⏎",
 };
 
 export const not_remap: Record<string, string> = {
@@ -982,6 +983,12 @@ export const leftrightBrackets: Record<string, string> = {
     "/": "/",
     "\\gt": "⟩",
     "\\lt": "⟨",
+    "(": "(",
+    ")": ")",
+    "[": "[",
+    "]": "]",
+    "\\{": "{",
+    "\\}": "}",
 };
 // brackets also highlighted further by highlight_brackets.ts
 export const brackets: Record<string, string> = {
@@ -1190,6 +1197,7 @@ const concealMapSchema = v.optional(
     {},
 );
 const operatorsSchema = v.optional(v.record(v.string(), v.boolean()), {});
+const functionsSchema = v.optional(v.record(v.string(), v.boolean()), {});
 export const MappingSchema = v.object({
     cmd_symbols: concealMapSchema,
     not_remap: concealMapSchema,
@@ -1206,6 +1214,7 @@ export const MappingSchema = v.object({
     mathbb: concealMapSchema,
     mathscrcal: concealMapSchema,
     mathfrak: concealMapSchema,
+    function_macros: functionsSchema,
 });
 
 const parsedConcealMapSchema = v.record(
@@ -1255,6 +1264,7 @@ export type ConcealMapping = {
     mathbb: ConcealMap;
     mathscrcal: ConcealMap;
     mathfrak: ConcealMap;
+    function_macros: Record<string, false>;
     ALL_SYMBOLS: ConcealMap;
 };
 
@@ -1274,6 +1284,7 @@ export const default_mapping = {
     mathbb,
     mathscrcal,
     mathfrak,
+    function_macros: {},
 } satisfies RawConcealMapping;
 
 type ConcealMapKey =
@@ -1292,49 +1303,46 @@ type ConcealMapKey =
     | "mathscrcal"
     | "mathfrak";
 
-export const EMPTY_MAPPING: RawConcealMapping = {
-    not_remap: {},
-    cmd_symbols: {},
-    operators: {},
-    fractions: {},
-    greek: {},
-    map_super: {},
-    map_sub: {},
-    bar: {},
-    dot: {},
-    hat: {},
-    brackets: {},
-    leftrightBrackets: {},
-    mathbb: {},
-    mathscrcal: {},
-    mathfrak: {},
-};
+function copyAssign<V, T extends Record<string, V>>(
+    target: T,
+    ...sources: Partial<T>[]
+): T {
+    return Object.assign({}, target, ...sources) as T;
+}
 
 export function fullMappingSchema(arr: RawConcealMapping[]): ConcealMapping {
-    function concealMap<T extends ConcealMapKey>(
+    function concealMap<const T extends ConcealMapKey>(
         key: T,
         arr: RawConcealMapping[],
     ) {
-        const result = arr.reduce(
-            (acc, mapping) => ({ ...acc, ...mapping[key] }),
-            default_mapping[key],
+        const result = copyAssign(
+            default_mapping[key] as RawConcealMapping[typeof key],
+            ...arr.map((mapping) => mapping[key]),
         );
         // Delete "unset" keys such that the user can delete them.
-        for (const key in result) {
-            if (result[key] === undefined || result[key] === null) {
-                delete result[key];
-            }
-        }
-        return result;
+        return Object.fromEntries(
+            Object.entries(result).filter(
+                (obj): obj is [string, string] => obj[1] !== null,
+            ),
+        );
     }
     function operatorsReducer(arr: RawConcealMapping[]) {
-        const result = arr.reduce((acc, mapping) => {
-            if (mapping.operators) {
-                return { ...acc, ...mapping.operators };
-            }
-            return acc;
-        }, default_mapping.operators);
+        const result = copyAssign(
+            default_mapping.operators,
+            ...arr.map((mapping) => mapping.operators),
+        );
         return Object.keys(result).filter((k) => result[k]);
+    }
+    function functionsReducer(arr: RawConcealMapping[]) {
+        const macro_functions = arr.map((mapping) => mapping.function_macros);
+        const result = copyAssign(
+            default_mapping.function_macros,
+            ...macro_functions,
+        );
+        const filtered = Object.entries(result).filter(
+            (obj): obj is [string, false] => obj[1] === false,
+        );
+        return Object.fromEntries(filtered);
     }
 
     // Not sure if there is a better way to do this type-safely as looping through the keys has its own issues.
@@ -1353,6 +1361,7 @@ export function fullMappingSchema(arr: RawConcealMapping[]): ConcealMapping {
     const mathscrcal = concealMap("mathscrcal", arr);
     const mathfrak = concealMap("mathfrak", arr);
     const operators = operatorsReducer(arr);
+    const function_macros = functionsReducer(arr);
     const ALL_SYMBOLS = Object.fromEntries(
         Object.entries({ ...cmd_symbols, ...greek }).sort(
             (a, b) => b[0].length - a[0].length,
@@ -1378,6 +1387,7 @@ export function fullMappingSchema(arr: RawConcealMapping[]): ConcealMapping {
         mathbb,
         mathscrcal,
         mathfrak,
+        function_macros,
         ALL_SYMBOLS,
     };
 }

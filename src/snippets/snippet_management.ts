@@ -102,25 +102,20 @@ function expandTabstops(
 ) {
     const color = getNextTabstopColor(view);
     const tabstopGroups = tabstopSpecsToTabstopGroups(tabstops, color);
-    const frozenTabstopGroups = tabstopGroups.map((grp) => grp.copy());
     // Insert the replacements
-    const effects = addTabstops(tabstopGroups).effects;
     const firstGrp = tabstopGroups[0]!;
     const sel = firstGrp.toEditorSelection();
-    const spec = {
+    view.dispatch({
+        effects: [
+            startSnippet.of(tabstopGroups),
+            endSnippet.of(null),
+            ...addTabstops(tabstopGroups).effects,
+        ],
+        changes: undoChanges.changes,
         selection: sel,
-        effects: endSnippet.of(null),
-        sequential: true,
-    };
-    view.dispatch(
-        {
-            effects: [...effects, startSnippet.of(frozenTabstopGroups)],
-            changes: undoChanges.changes,
-            selection: undoChanges.selection,
-            annotations: isolateHistory.of("before"),
-        },
-        spec,
-    );
+        annotations: isolateHistory.of("before"),
+        scrollIntoView: true,
+    });
 }
 
 // Returns true if the transaction was dispatched
@@ -134,6 +129,7 @@ export function setSelectionToNextTabstop(
     function aux(nextGrpIndex: number, direction: 1 | -1): boolean {
         const nextGrp = tabstopGroups[nextGrpIndex];
         if (!nextGrp) return false;
+        if (nextGrp.embed) return aux(nextGrpIndex + direction, direction);
 
         const currSel = view.state.selection;
         // If the current selection lies within the next tabstop(s), move the cursor

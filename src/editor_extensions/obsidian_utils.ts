@@ -266,3 +266,29 @@ export function getFilePathFromState(_state: EditorState): string | null {
     // }
     // return fileInfo.file?.path ?? null;
 }
+
+export function getTargetHTMLElementFromMouseEvent(
+    event: MouseEvent,
+): HTMLElement | null {
+    const target = event.target as Node | null;
+    return target && isNodeHtmlElement(target) ? target : null;
+}
+
+function isNodeElement(node: Node): node is Element {
+    return node.nodeType === node.ELEMENT_NODE;
+}
+
+export function isNodeHtmlElement(node: Node): node is HTMLElement {
+    if (isNodeElement(node)) {
+        const win = node.ownerDocument.defaultView;
+        return !!win && node instanceof win.HTMLElement;
+    }
+    return false;
+}
+
+export function getTargetElementFromMouseEvent(
+    event: MouseEvent,
+): Element | null {
+    const target = event.target as Node | null;
+    return target && isNodeElement(target) ? target : null;
+}

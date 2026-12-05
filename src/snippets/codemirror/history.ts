@@ -1,8 +1,8 @@
-import type { ViewUpdate } from "@codemirror/view";
+import { ViewUpdate } from "@codemirror/view";
 import { StateEffect } from "@codemirror/state";
 import { invertedEffects } from "@codemirror/commands";
-import { addTabstops, removeAllTabstops } from "./tabstops_state_field";
-import type { TabstopGroup } from "../tabstop";
+import { TabstopGroup } from "../tabstop";
+import { addTabstops } from "./tabstops_state_field";
 
 // Effects that mark the beginning and end of transactions to insert snippets
 
@@ -13,13 +13,15 @@ export const undidEndSnippet = StateEffect.define();
 
 // Enables undoing and redoing snippets, taking care of the tabstops
 export const snippetInvertedEffects = invertedEffects.of((tr) => {
-    const effects = [];
+    const effects: StateEffect<unknown>[] = [];
 
     for (const effect of tr.effects) {
         if (effect.is(startSnippet)) {
             effects.push(undidStartSnippet.of(effect.value));
         } else if (effect.is(undidStartSnippet)) {
-            effects.push(startSnippet.of(effect.value));
+            effects.push(
+                startSnippet.of(effect.value.map((grp) => grp.copy())),
+            );
         } else if (effect.is(endSnippet)) {
             effects.push(undidEndSnippet.of(null));
         } else if (effect.is(undidEndSnippet)) {
@@ -30,23 +32,24 @@ export const snippetInvertedEffects = invertedEffects.of((tr) => {
     return effects;
 });
 
-export const handleUndoRedo = (update: ViewUpdate) => {
-    const undoTr = update.transactions.find((tr) => tr.isUserEvent("undo"));
+export const handleUndoRedo = (update: ViewUpdate): boolean => {
     const redoTr = update.transactions.find((tr) => tr.isUserEvent("redo"));
+    if (!redoTr) {
+        return false;
+    }
 
     for (const tr of update.transactions) {
         for (const effect of tr.effects) {
             if (effect.is(startSnippet) && redoTr) {
+                const first = effect.value[0];
+                const sel = first?.toEditorSelection();
                 update.view.dispatch({
-                    effects: addTabstops(effect.value.map((grp) => grp.copy()))
-                        .effects,
+                    selection: sel,
+                    effects: addTabstops(effect.value).effects,
                 });
             }
         }
     }
 
-    if (undoTr) {
-        removeAllTabstops(update.view);
-    }
-    return !!(undoTr || redoTr);
+    return true;
 };

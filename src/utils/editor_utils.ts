@@ -140,7 +140,7 @@ export function escalateToToken(
     target: string,
 ): SyntaxNode | null {
     // Allow the starting node to be a match
-    if (cursor.name.contains(target)) {
+    if (cursor.name.includes(target)) {
         return cursor.node;
     }
 
@@ -150,7 +150,7 @@ export function escalateToToken(
             (dir == Direction.Forward && cursor.next()) ||
             cursor.parent())
     ) {
-        if (cursor.name.contains(target)) {
+        if (cursor.name.includes(target)) {
             return cursor.node;
         }
     }
@@ -270,4 +270,8 @@ export function* enumerate<T>(iterable: Iterable<T>) {
     for (const item of iterable) {
         yield [i++, item] as const;
     }
+}
+
+export function hasOwn(obj: object, prop: PropertyKey): boolean {
+    return Object.prototype.hasOwnProperty.call(obj, prop);
 }

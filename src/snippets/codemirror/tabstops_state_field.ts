@@ -3,9 +3,12 @@ import type { EditorSelection } from "@codemirror/state";
 import { StateEffect, StateField } from "@codemirror/state";
 import type { TabstopGroup } from "../tabstop";
 import { cmDarkClass } from "src/editor_extensions/obsidian_utils";
+import { undidStartSnippet } from "./history";
 
-export const addTabstopsEffect = StateEffect.define<TabstopGroup[]>();
 export const removeAllTabstopsEffect = StateEffect.define();
+// there needs to be a separate effect for adding tabstops and the start of a snippet
+// as when a snippet is redone, the selection isn't right causing the tabstops otherwise to be dropped.
+export const addTabstopsEffect = StateEffect.define<TabstopGroup[]>();
 type TabstopsState = {
     index: number;
     tabstopGroups: TabstopGroup[];
@@ -29,10 +32,50 @@ export const tabstopsStateField = StateField.define<TabstopsState>({
 
         for (const effect of transaction.effects) {
             if (effect.is(addTabstopsEffect)) {
-                tabstopGroups.splice(value.index, 1, ...effect.value);
+                const index = value.index;
+                if (tabstopGroups[index]) {
+                    tabstopGroups[index].embed = true;
+                    tabstopGroups[index].toggleHidden(true);
+                }
+                tabstopGroups.splice(
+                    index,
+                    0,
+                    ...effect.value.map((grp) => grp.copy()),
+                );
             } else if (effect.is(removeAllTabstopsEffect)) {
                 tabstopGroups = [];
                 color = 0;
+            } else if (effect.is(undidStartSnippet)) {
+                const firstUndidIndex = tabstopGroups.findIndex(
+                    (grp) => effect.value[0]?.symbol === grp.symbol,
+                );
+                tabstopGroups = tabstopGroups.filter(
+                    (grp) =>
+                        !effect.value.some(
+                            (undidGrp) => undidGrp.symbol === grp.symbol,
+                        ),
+                );
+                const index =
+                    firstUndidIndex !== -1 ? firstUndidIndex : value.index;
+                if (firstUndidIndex !== -1 && tabstopGroups[index]) {
+                    tabstopGroups[index].embed = false;
+                } else if (
+                    firstUndidIndex === -1 &&
+                    effect.value.length > 0 &&
+                    value.tabstopGroups.length > 0
+                ) {
+                    console.warn(
+                        "undidStartSnippet: could not find any of the undid tabstop groups in the current tabstop groups",
+                        effect.value,
+                        tabstopGroups,
+                        value.tabstopGroups,
+                    );
+                }
+                return {
+                    index: index,
+                    tabstopGroups,
+                    color: value.color,
+                };
             }
         }
 
@@ -55,7 +98,9 @@ export const tabstopsStateField = StateField.define<TabstopsState>({
                 index = 0;
                 color = 0;
             } else {
-                tabstopGroups[0]!.hideFromEditor();
+                for (const [i, grp] of tabstopGroups.entries()) {
+                    grp.toggleHidden(i === index || grp.embed);
+                }
             }
         }
 
@@ -148,32 +193,32 @@ export const tabstopTheme = EditorView.baseTheme({
     },
 
     [`.${PLACEHOLDER_CLASS}-0, span.${PLACEHOLDER_CLASS}-0 span`]: {
-        [PLACEHOLDER_CSS_BG_VAR]: "#87cefa2e",
-        [PLACEHOLDER_CSS_OUTLINE_VAR]: "#87cefa6e",
+        [PLACEHOLDER_CSS_BG_VAR]: `var(--${PLACEHOLDER_CLASS}-bg-0,#87cefa2e)`,
+        [PLACEHOLDER_CSS_OUTLINE_VAR]: `var(--${PLACEHOLDER_CLASS}-outline-0,#87cefa6e)`,
     },
 
     [`${cmDarkClass} .${PLACEHOLDER_CLASS}-0, span.${PLACEHOLDER_CLASS}-0 span`]:
         {
-            [PLACEHOLDER_CSS_OUTLINE_VAR]: "#87cefa43",
+            [PLACEHOLDER_CSS_OUTLINE_VAR]: `var(--${PLACEHOLDER_CLASS}-outline-0,#87cefa43)`,
         },
 
     [`.${PLACEHOLDER_CLASS}-1, span.${PLACEHOLDER_CLASS}-1 span`]: {
-        [PLACEHOLDER_CSS_BG_VAR]: "#ffa50033",
-        [PLACEHOLDER_CSS_OUTLINE_VAR]: "#ffa5006b",
+        [PLACEHOLDER_CSS_BG_VAR]: `var(--${PLACEHOLDER_CLASS}-bg-1,#ffa50033)`,
+        [PLACEHOLDER_CSS_OUTLINE_VAR]: `var(--${PLACEHOLDER_CLASS}-outline-1,#ffa5006b)`,
     },
 
     [`${cmDarkClass} .${PLACEHOLDER_CLASS}-1, span.${PLACEHOLDER_CLASS}-1 span`]:
         {
-            [PLACEHOLDER_CSS_OUTLINE_VAR]: "#ffa5004d",
+            [PLACEHOLDER_CSS_OUTLINE_VAR]: `var(--${PLACEHOLDER_CLASS}-outline-1,#ffa5004d)`,
         },
 
     [`.${PLACEHOLDER_CLASS}-2, span.${PLACEHOLDER_CLASS}-2 span`]: {
-        [PLACEHOLDER_CSS_BG_VAR]: "#0f02",
-        [PLACEHOLDER_CSS_OUTLINE_VAR]: "#00ff0060",
+        [PLACEHOLDER_CSS_BG_VAR]: `var(--${PLACEHOLDER_CLASS}-bg-2,#0f02)`,
+        [PLACEHOLDER_CSS_OUTLINE_VAR]: `var(--${PLACEHOLDER_CLASS}-outline-2,#00ff0060)`,
     },
 
     [`${cmDarkClass} .${PLACEHOLDER_CLASS}-2, span.${PLACEHOLDER_CLASS}-2 span`]:
         {
-            [PLACEHOLDER_CSS_OUTLINE_VAR]: "#00ff003d",
+            [PLACEHOLDER_CSS_OUTLINE_VAR]: `var(--${PLACEHOLDER_CLASS}-outline-2,#00ff003d)`,
         },
 });

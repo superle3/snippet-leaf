@@ -12,7 +12,6 @@ import * as v from "valibot";
 import { createMacroMap } from "src/editor_extensions/conceal_fns";
 import {
     type RawConcealMapping,
-    EMPTY_MAPPING,
     MappingSchema,
     ParsedMappingSchema,
     fullMappingSchema,
@@ -28,6 +27,7 @@ import {
     LatexSuiteRawSettingsSchema,
     parseJson5Schema,
 } from "./setting_schemas";
+import { EMPTY_MAPPING } from "./default_settings";
 
 function validateTextMacros(textMacros: string) {
     return v.safeParse(
@@ -166,6 +166,7 @@ export function processLatexSuiteSettings(
         autofractionExcludedEnvs: getAutofractionExcludedEnvs(
             settings.autofractionExcludedEnvs,
         ),
+        autofractionSpaceSymbols: strToArray(settings.autofractionSpaceSymbols),
         matrixShortcutsEnvNames: strToArray(settings.matrixShortcutsEnvNames),
         matrixShortcutsMacroNames: strToArray(
             settings.matrixShortcutsMacroNames,
@@ -214,6 +215,7 @@ export const EnvironmentSchema = v.object({
 });
 export const LatexSuiteParsedSettingsSchema = v.object({
     autofractionExcludedEnvs: v.array(EnvironmentSchema),
+    autofractionSpaceSymbols: v.array(v.string()),
     matrixShortcutsEnvNames: v.array(v.string()),
     matrixShortcutsMacroNames: v.array(v.string()),
     autoEnlargeBracketsTriggers: v.array(v.string()),

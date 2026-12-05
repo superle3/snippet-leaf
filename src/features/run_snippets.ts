@@ -223,7 +223,7 @@ const runSnippetCursor = (
         queueSnippet(view, start, triggerEndPos, replacement, triggerKey, to);
 
         const containsTrigger = settings.autoEnlargeBracketsTriggers.some(
-            (word) => replacement.insert.contains(word),
+            (word) => replacement.insert.includes(word),
         );
         if (debug === "info" || debug === "verbose") {
             showSnippetInfo(
@@ -265,7 +265,7 @@ const isOnWordBoundary = (
     wordDelimiters = wordDelimiters.replace("\\n", "\n");
 
     return (
-        wordDelimiters.contains(prevChar) && wordDelimiters.contains(nextChar)
+        wordDelimiters.includes(prevChar) && wordDelimiters.includes(nextChar)
     );
 };
 

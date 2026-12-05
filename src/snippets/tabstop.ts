@@ -1,9 +1,6 @@
 import type { ChangeDesc, SelectionRange } from "@codemirror/state";
 import { EditorSelection } from "@codemirror/state";
-import type { EditorView } from "@codemirror/view";
 import { Decoration, type DecorationSet, WidgetType } from "@codemirror/view";
-import { resetCursorBlink } from "src/utils/editor_utils";
-import { endSnippet } from "./codemirror/history";
 import { createElement } from "src/editor_extensions/obsidian_utils";
 import { FIELD_MARKER_CLASS } from "./codemirror/tabstops_state_field";
 
@@ -46,6 +43,8 @@ export class TabstopGroup {
     decos: DecorationSet;
     color: number;
     hidden: boolean;
+    symbol = Symbol("TabstopGroup");
+    embed: boolean = false;
 
     constructor(tabstopSpecs: TabstopGroupSpec[], color: number) {
         const decos = tabstopSpecs.map((spec) =>
@@ -54,21 +53,6 @@ export class TabstopGroup {
         this.decos = Decoration.set(decos, true);
         this.color = color;
         this.hidden = false;
-    }
-
-    select(view: EditorView, selectEndpoints: boolean, isEndSnippet: boolean) {
-        const sel = this.toEditorSelection();
-        const toSelect = selectEndpoints
-            ? getEditorSelectionEndpoints(sel)
-            : sel;
-
-        view.dispatch({
-            selection: toSelect,
-            effects: isEndSnippet ? endSnippet.of(null) : undefined,
-        });
-        resetCursorBlink(view);
-
-        this.hideFromEditor();
     }
 
     toSelectionRanges() {
@@ -114,8 +98,8 @@ export class TabstopGroup {
         return result;
     }
 
-    hideFromEditor() {
-        this.hidden = true;
+    toggleHidden(toHide: boolean) {
+        this.hidden = toHide;
     }
 
     map(changes: ChangeDesc) {
@@ -141,6 +125,8 @@ export class TabstopGroup {
         const newTabstopGroup = new TabstopGroup([], this.color);
         newTabstopGroup.decos = this.decos;
         newTabstopGroup.hidden = this.hidden;
+        newTabstopGroup.symbol = this.symbol;
+        newTabstopGroup.embed = this.embed;
         return newTabstopGroup;
     }
 }

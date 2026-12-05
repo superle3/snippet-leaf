@@ -18,19 +18,17 @@ import {
     RangeValue,
     StateEffect,
 } from "@codemirror/state";
-import { conceal, type ConcealCachedEquations } from "./conceal_fns";
+import {
+    conceal,
+    type ConcealCachedEquations,
+    type MappingInfo,
+} from "./conceal_fns";
 import {
     debounce,
     livePreviewState,
 } from "src/editor_extensions/obsidian_utils";
 import { isTempKeypressUpdate } from "src/snippets/snippet_management";
 import { createElement } from "./obsidian_utils";
-import {
-    getConcealConfig,
-    getConcealConfigExtension,
-    getLatexSuiteConfig,
-    type ConcealConfigInput,
-} from "src/snippets/codemirror/config";
 
 export type Replacement = {
     start: number;
@@ -38,6 +36,8 @@ export type Replacement = {
     text: string;
     class?: string;
     elementType?: string;
+    marks?: boolean;
+    style?: string;
 };
 
 export type ConcealSpec = Replacement[];
@@ -52,7 +52,7 @@ export function mkConcealSpec(...replacements: Replacement[]) {
 
 export type Concealment = {
     spec: ConcealSpec;
-    cursorPosType: "within" | "apart" | "edge";
+    cursorPosType: "within" | "apart" | "edge" | "surround";
     enable: boolean;
 };
 
@@ -147,13 +147,18 @@ function determineCursorPosType(
     view: EditorView,
     concealSpec: ConcealSpec,
     linewise: boolean,
+    oldCursorPosType: Concealment["cursorPosType"] | undefined,
 ): Concealment["cursorPosType"] {
     // Priority: "within" > "edge" > "apart"
 
     const sel = view.state.selection;
     let cursorPosType: Concealment["cursorPosType"] = "apart";
+    // don't reveal when using vim visual mode e.g. `v` while the cursor is moving with the delay being the conceal delay.
+    // todo: could add this for arrow selection but the user would probably use a mouse so not yet implemented.
+    const vimSelection = view?.cm?.state?.vim?.visualMode ?? false;
 
     for (const range of sel.ranges) {
+        const hasSelection = !range.empty && vimSelection;
         const fromRange = linewise ? view.state.doc.lineAt(range.from) : range;
         const to = (
             linewise
@@ -174,6 +179,11 @@ function determineCursorPosType(
                     overlapRangeFrom === replace.end)
             ) {
                 cursorPosType = "edge";
+                continue;
+            }
+            if (overlapRangeFrom < overlapRangeTo && hasSelection) {
+                cursorPosType =
+                    oldCursorPosType === "within" ? "within" : "surround";
                 continue;
             }
 
@@ -215,6 +225,7 @@ function determineAction(
 
     if (newCursor === "apart") return "conceal";
     if (newCursor === "within") return "reveal";
+    // if (oldCursor === "within" && newCursor === "surround") return "reveal";
 
     // newCursor === "edge"
     if (!delayEnabled) return "reveal";
@@ -226,6 +237,7 @@ function determineAction(
 // Build a decoration set from the given concealments
 function buildDecoSet(concealments: Concealment[]) {
     const decos: Range<Decoration>[] = [];
+    const outerDecos: Range<Decoration>[] = [];
 
     for (const conc of concealments) {
         if (!conc.enable) continue;
@@ -237,6 +249,16 @@ function buildDecoSet(concealments: Concealment[]) {
                     Decoration.widget({
                         widget: new TextWidget(replace.text),
                         block: false,
+                    }).range(replace.start, replace.end),
+                );
+            } else if (replace.marks) {
+                outerDecos.push(
+                    Decoration.mark({
+                        class: replace.class ?? "",
+                        inclusiveEnd: true,
+                        attributes: {
+                            style: replace.style ?? "",
+                        },
                     }).range(replace.start, replace.end),
                 );
             } else {
@@ -261,7 +283,9 @@ function buildDecoSet(concealments: Concealment[]) {
         }
     }
 
-    return Decoration.set(decos, true);
+    const decorations = Decoration.set(decos, true);
+    const outerDecorations = Decoration.set(outerDecos, true);
+    return { decorations, outerDecorations };
 }
 
 // Build atomic ranges from the given concealments.
@@ -281,11 +305,23 @@ function buildAtomicRanges(concealments: Concealment[]) {
         const replace = repls[i]!;
         const nextReplace = repls[i + 1];
         if (replace.text === "") {
-            if (nextReplace && replace.end == nextReplace.start) {
+            if (
+                nextReplace &&
+                replace.end == nextReplace.start &&
+                !nextReplace.marks
+            ) {
                 builder.add(replace.start, nextReplace.end, fakeval);
                 i++;
             } else {
                 builder.add(replace.start, replace.end + 1, fakeval);
+            }
+        } else if (replace.marks) {
+            if (
+                nextReplace &&
+                nextReplace.text === "" &&
+                replace.end == nextReplace.start
+            ) {
+                i++;
             }
         } else {
             builder.add(replace.start, replace.end, fakeval);
@@ -303,8 +339,13 @@ export const createRevealCallback = (timeout: number) =>
         ) => {
             for (const concealment of delayedConcealments) {
                 concealment.enable = false;
+                if (concealment.cursorPosType === "surround") {
+                    concealment.cursorPosType = "within";
+                }
             }
-            conceal.decorations = buildDecoSet(conceal.concealments);
+            const buildResult = buildDecoSet(conceal.concealments);
+            conceal.decorations = buildResult.decorations;
+            conceal.outerDecorations = buildResult.outerDecorations;
             conceal.atomicRanges = buildAtomicRanges(conceal.concealments);
             // Invoke the update method to reflect the changes of this.decoration
             view.dispatch();
@@ -344,26 +385,67 @@ type MinimalViewUpdate = {
     transactions: readonly Transaction[];
 };
 
+function* iterRangeSet<T extends RangeValue>(
+    rangeSet: RangeSet<T>,
+): Iterable<Range<T>> {
+    const iter = rangeSet.iter();
+    while (iter.value !== null) {
+        yield {
+            from: iter.from,
+            to: iter.to,
+            value: iter.value,
+        };
+        iter.next();
+    }
+}
+
+type ConcealConfigInput = {
+    concealRevealTimeout: number;
+    concealLinewise: boolean;
+    concealMaps: MappingInfo;
+    concealLogLevel: "off" | "verbose";
+};
+
 export class Conceal implements PluginValue {
     // Stateful ViewPlugin: you should avoid one in general, but here
     // the approach based on StateField and updateListener conflicts with
     // obsidian's internal logic and causes weird rendering.
     concealments: Concealment[];
+    outerDecorations: DecorationSet;
     decorations: DecorationSet;
     atomicRanges: RangeSet<RangeValue>;
+    revealTimeout: number;
     delayEnabled: boolean;
     cached_equations: ConcealCachedEquations;
     concealSpecs: ConcealSpec[];
-    mousedown: boolean = false;
+    mousedown: boolean;
+    mappingInfo: MappingInfo;
+    logLevel: ConcealConfigInput["concealLogLevel"];
+    delayedReveal: ReturnType<typeof createRevealCallback>;
+    lineWise: boolean;
 
-    constructor(view: EditorView) {
+    constructor(
+        view: EditorView,
+        {
+            concealRevealTimeout,
+            concealMaps,
+            concealLogLevel,
+            concealLinewise,
+        }: ConcealConfigInput,
+    ) {
         this.concealments = [];
         this.decorations = Decoration.none;
+        this.outerDecorations = Decoration.none;
         this.atomicRanges = RangeSet.empty as RangeSet<RangeValue>;
-        const revealTimeout = getLatexSuiteConfig(view).concealRevealTimeout;
-        this.delayEnabled = revealTimeout > 0;
+        this.revealTimeout = concealRevealTimeout;
+        this.delayEnabled = this.revealTimeout > 0;
         this.cached_equations = {};
         this.concealSpecs = [];
+        this.mappingInfo = concealMaps;
+        this.logLevel = concealLogLevel;
+        this.delayedReveal = createRevealCallback(this.revealTimeout);
+        this.mousedown = view.plugin(livePreviewState)?.mousedown ?? false;
+        this.lineWise = concealLinewise;
         // HACK: trigger an initial concealment calculation
         const transactions: readonly Transaction[] = [];
         const changes: ChangeSet = ChangeSet.empty(view.state.doc.length);
@@ -376,7 +458,6 @@ export class Conceal implements PluginValue {
             transactions,
             changes,
         });
-        this.mousedown = view.plugin(livePreviewState)?.mousedown ?? false;
     }
 
     update(update: MinimalViewUpdate) {
@@ -389,21 +470,14 @@ export class Conceal implements PluginValue {
             !isUpdateConcealEffect(update)
         )
             return;
-        if (!getLatexSuiteConfig(update.view).concealEnabled) {
-            this.decorations = Decoration.none;
-            this.atomicRanges = RangeSet.empty as RangeSet<RangeValue>;
-            return;
-        }
         if (isTempKeypressUpdate(update)) {
             this.decorations = this.decorations.map(update.changes);
             this.atomicRanges = this.atomicRanges.map(update.changes);
             return;
         }
-        const settings = getConcealConfig(update.view.state);
-        const mappingInfo = settings.concealMaps;
 
         // Cancel the delayed revealment whenever we update the concealments
-        settings.delayedReveal.cancel();
+        this.delayedReveal.cancel();
         // If document/viewport is not changed, the conceal specs stay the same
         // and only the revealing needs to be updated.
         if (!update.docChanged && !update.viewportChanged) {
@@ -412,11 +486,28 @@ export class Conceal implements PluginValue {
             const { specs: concealSpecs, cached_equations } = conceal(
                 update.view,
                 this.cached_equations,
-                mappingInfo,
+                this.mappingInfo,
             );
             this.cached_equations = cached_equations;
             this.concealSpecs = concealSpecs;
             this.updateFromConcealSpecs(concealSpecs, update);
+        }
+        if (this.logLevel === "verbose") {
+            const atomicRanges = Array.from(iterRangeSet(this.atomicRanges));
+            const startState = (
+                update as Partial<ViewUpdate>
+            ).startState?.toJSON() as unknown;
+            const state = (
+                update as Partial<ViewUpdate>
+            ).state?.toJSON() as unknown;
+            console.debug("Conceal update:", {
+                concealSpecs: this.concealSpecs,
+                concealments: this.concealments,
+                atomicRanges,
+                changes: update.changes.toJSON() as unknown,
+                startState,
+                state,
+            });
         }
     }
 
@@ -424,11 +515,13 @@ export class Conceal implements PluginValue {
         concealSpecs: ConcealSpec[],
         update: MinimalViewUpdate,
     ) {
-        const settings = getConcealConfig(update.view.state);
-
         const previousMouseDown = this.mousedown;
+        const view = update.view;
+        const vim = view.cm?.state?.vim;
         this.mousedown =
-            update.view.plugin(livePreviewState)?.mousedown ?? false;
+            view.plugin(livePreviewState)?.mousedown ||
+            vim?.visualLine ||
+            false;
 
         // Collect concealments from the new conceal specs
         const concealments: Concealment[] = [];
@@ -437,13 +530,14 @@ export class Conceal implements PluginValue {
         let revealed = false;
 
         for (const spec of concealSpecs) {
+            const oldConcealment = this.concealments.find((old) =>
+                atSamePosAfter(update.changes, old.spec, spec),
+            );
             const cursorPosType = determineCursorPosType(
                 update.view,
                 spec,
-                settings.concealLinewise,
-            );
-            const oldConcealment = this.concealments.find((old) =>
-                atSamePosAfter(update.changes, old.spec, spec),
+                this.lineWise,
+                oldConcealment?.cursorPosType,
             );
 
             const concealAction = determineAction(
@@ -477,11 +571,13 @@ export class Conceal implements PluginValue {
         }
 
         if (delayedConcealments.length > 0) {
-            settings.delayedReveal(this, delayedConcealments, update.view);
+            this.delayedReveal(this, delayedConcealments, update.view);
         }
 
         this.concealments = concealments;
-        this.decorations = buildDecoSet(this.concealments);
+        const buildResult = buildDecoSet(this.concealments);
+        this.decorations = buildResult.decorations;
+        this.outerDecorations = buildResult.outerDecorations;
         this.atomicRanges = buildAtomicRanges(this.concealments);
     }
 }
@@ -506,21 +602,58 @@ const concealTheme = EditorView.baseTheme({
     "sup.cm-math, sub.cm-math": {
         fontStyle: "italic",
     },
+
+    "span.cm-concealed-text-color, span.cm-concealed-text-color *": {
+        color: "inherit",
+    },
+
+    ".latex-suite-overline": {
+        paddingTop: 0,
+        borderTop: "1px solid var(--text-normal)",
+    },
+
+    ".latex-suite-overline.latex-suite-overline-1": {
+        paddingTop: "0.15em",
+        borderTop: "1px dashed var(--text-normal)",
+    },
+
+    ".latex-suite-overline.latex-suite-overline-2": {
+        paddingTop: "0.3em",
+        borderTop: "1px dotted var(--text-normal)",
+    },
+
+    ".latex-suite-underline": {
+        paddingBottom: "0",
+        borderBottom: "1px solid var(--text-normal)",
+    },
+
+    ".latex-suite-underline.latex-suite-underline-1": {
+        paddingBottom: "0.15em",
+        borderBottom: "1px dashed var(--text-normal)",
+    },
+
+    ".latex-suite-underline.latex-suite-underline-2": {
+        paddingBottom: "0.3em",
+        borderBottom: "1px dotted var(--text-normal)",
+    },
+    "*": {
+        "--text-normal":
+            "var(--text-primary-color,light-dark(#dadada, #222222))",
+    },
 });
 
 const concealPlugin = ViewPlugin.fromClass(Conceal, {
     decorations: (v) => v.decorations,
-    provide: (plugin) =>
+    provide: (plugin) => [
         EditorView.atomicRanges.of(
             (view) => view.plugin(plugin)?.atomicRanges ?? RangeSet.empty,
         ),
+        EditorView.outerDecorations.of(
+            (view) => view.plugin(plugin)?.outerDecorations ?? Decoration.none,
+        ),
+    ],
 });
 
 export function mkConcealPlugin(config: ConcealConfigInput): Extension[] {
-    return [
-        concealPlugin,
-        concealTheme,
-        getConcealConfigExtension(config),
-        livePreviewState,
-    ];
+    return [concealPlugin.of(config), concealTheme, livePreviewState];
 }
