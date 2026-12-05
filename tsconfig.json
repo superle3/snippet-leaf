@@ -30,6 +30,7 @@
         "codemirror_extension/**/*.ts",
         "browser_extension/**/*.ts",
         "greasemonkey/**/*.ts",
-        "tests/**/*.ts"
+        "tests/**/*.ts",
+        "scripts/check_settings_tab.ts"
     ]
 }

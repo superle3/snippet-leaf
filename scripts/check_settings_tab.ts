@@ -47,6 +47,8 @@ const key_record = {
     reverseTaboutTrigger: true,
     taboutTrigger: true,
     textMacros: true,
+    autofractionSpaceSymbols: true,
+    concealLogLevel: true,
 } satisfies { [K in keyof typeof DEFAULT_SETTINGS]: boolean };
 const settings_tab = readFileSync(
     "browser_extension/settings/settings_tab.ts",

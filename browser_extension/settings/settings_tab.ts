@@ -814,6 +814,25 @@ class LatexSuiteSettingTab {
                         await this.plugin.saveSettings();
                     }),
             );
+        new Setting(containerEl)
+            .setName("Space symbols")
+            .setDesc(
+                this.renderHtml(
+                    "A list of macros delimited by , that denote a space can exist after the macro, e.g. if <code>cdot</code> is included, then <code>a\\cdot b/</code> expands to <code>\\frac{a \\cdot b}{}</code>",
+                ),
+            )
+            .addText((text) =>
+                text
+                    .setPlaceholder(
+                        DEFAULT_SETTINGS_RAW.autofractionSpaceSymbols,
+                    )
+                    .setValue(this.plugin.settings.autofractionSpaceSymbols)
+                    .onChange(async (value) => {
+                        this.plugin.settings.autofractionSpaceSymbols = value;
+
+                        await this.plugin.saveSettings();
+                    }),
+            );
     }
 
     displayMatrixShortcutsSettings() {
@@ -1225,6 +1244,25 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.snippetIMEVersion)
                     .onChange(async (value) => {
                         this.plugin.settings.snippetIMEVersion = value;
+                        await this.plugin.saveSettings();
+                    }),
+            );
+        new Setting(containerEl)
+            .setName("Conceal log level")
+            .setDesc(
+                this.renderHtml(
+                    'Temporary setting for issue <a href="https://github.com/artisticat1/obsidian-latex-suite/issues/549">#549</a>.',
+                ),
+            )
+            .addDropdown((dropdown) =>
+                dropdown
+                    .addOption("off", "Off")
+                    .addOption("verbose", "Verbose")
+                    .setValue(this.plugin.settings.concealLogLevel)
+                    .onChange(async (value) => {
+                        this.plugin.settings.concealLogLevel = value as
+                            | "off"
+                            | "verbose";
                         await this.plugin.saveSettings();
                     }),
             );
