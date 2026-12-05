@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.5 (2026-12-05)
+
+- Pull changes from latex suite 1.14.0-1.14.6
+- Add support for markdown in overleaf as they now have an experimental markdown editor
+
+### Settings
+
+- `autofractionSpaceSymbols`: symbols like greek that can have a space after them such that `1\cdot 2/` expands to `\frac{1 \cdot 2}{}`
+- `concealMaps`: added a key `function_macros` in which macro concealment can be turned on/off like `operators`, so if you don't like the concealment of `\set` you can turn that off.
+- `concealLogLevel`: `off` or `verbose`, should only be turned on for bug reports
+
 ## 0.1.4 (2026-10-29)
 
 - Compressed keys concealmaps and textmacros weren't being uncompressed causing them not to be saved.
