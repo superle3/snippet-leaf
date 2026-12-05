@@ -32,6 +32,7 @@ import type {
     LatexSuiteCMSettings,
 } from "./settings/raw_settings";
 import { StateField, type EditorState } from "@codemirror/state";
+import Fuse from "fuse.js";
 
 export const handleUpdate = (update: ViewUpdate) => {
     if (handleUndoRedo(update)) {
@@ -297,6 +298,20 @@ export function getKeymaps(
     if (settings.taboutEnabled) {
         keybindings.push(...taboutShortcuts);
     }
+    keybindings.push({
+        key: "c-p",
+        run: () => {
+            (async () => {
+                const start = performance.now();
+                await getOverleafFiles();
+                const end = performance.now();
+                console.log(
+                    `getOverleafFiles took ${end - start} milliseconds`,
+                );
+            })();
+            return true;
+        },
+    });
 
     return keybindings.map((keybinding) => ({
         ...keybinding,
@@ -358,3 +373,177 @@ export const snippetStateField = StateField.define<SnippetState>({
     },
     provide: (f) => keymap.compute([f], (state) => state.field(f).keymaps),
 });
+
+async function getOverleafFiles() {
+    type File = {
+        element: HTMLElement;
+        filename: string;
+    };
+    async function walk(element: HTMLElement): Promise<File[] | null> {
+        const rootFolder = element.querySelector<HTMLElement>(
+            "div.file-tree-folder-list-inner",
+        );
+        if (!rootFolder) {
+            console.error("Could not find root folder element");
+            return null;
+        }
+        const files: { element: HTMLElement; filename: string }[] = [];
+        for (const file of rootFolder.querySelectorAll<HTMLElement>(
+            ":scope > li",
+        )) {
+            const isFolderExpanded = file.getAttribute("aria-expanded");
+            const isFolder = isFolderExpanded !== null;
+            const name = file.getAttribute("aria-label");
+            if (!name) {
+                console.error("Could not find file name for element", file);
+                continue;
+            }
+            if (isFolder) {
+                const element = file.querySelector<HTMLElement>(".item-name");
+                if (isFolderExpanded !== "true") {
+                    console.log("Expanding folder", name);
+                    element?.click();
+                    await new Promise((resolve) => setTimeout(resolve, 0));
+                }
+                const sibling = file.nextElementSibling;
+                if (!sibling) {
+                    console.error(
+                        "Could not find sibling element for folder",
+                        file,
+                    );
+                    continue;
+                }
+                const folderFiles = await walk(sibling as HTMLElement);
+                if (folderFiles) {
+                    files.push(
+                        ...folderFiles.map((f) => ({
+                            element: f.element,
+                            filename: `${name}/${f.filename}`,
+                        })),
+                    );
+                }
+                if (isFolderExpanded !== "true") {
+                    element?.click();
+                }
+            } else {
+                const element = file.querySelector<HTMLElement>(".item-name");
+                if (element) {
+                    files.push({ element, filename: name });
+                }
+            }
+        }
+        return files;
+    }
+    const files = await walk(document.body);
+    if (!files) {
+        return;
+    }
+    // create a file picker
+    const filePickerContainer = document.createElement("div");
+    const filePicker = document.createElement("input");
+    filePickerContainer.appendChild(filePicker);
+    filePickerContainer.style.position = "fixed";
+    filePickerContainer.style.top = "10px";
+    filePickerContainer.style.right = "10px";
+    filePickerContainer.style.zIndex = "10000";
+    filePickerContainer.style.backgroundColor = "white";
+    filePickerContainer.style.border = "1px solid black";
+    filePickerContainer.style.padding = "5px";
+    const fileList = document.createElement("div");
+    filePickerContainer.appendChild(fileList);
+    const fuse = new Fuse(files, {
+        keys: ["filename"],
+        threshold: 0.4,
+        includeMatches: true,
+        ignoreLocation: true,
+    });
+
+    const renderFiles = (results: ReturnType<typeof fuse.search>) => {
+        const maxResults = 10;
+        fileList.replaceChildren(
+            ...results
+                .filter((_, i) => i < maxResults)
+                .map((result) => {
+                    const filenameContainer = document.createElement("div");
+                    const matches = new Set(
+                        result.matches
+                            ?.find((match) => match.key === "filename")
+                            ?.indices.flatMap(([start, end]) =>
+                                Array.from(
+                                    { length: end - start + 1 },
+                                    (_, index) => start + index,
+                                ),
+                            ) ?? [],
+                    );
+
+                    for (let index = 0; index < result.item.filename.length; ) {
+                        const matched = matches.has(index);
+                        const text = document.createElement(
+                            matched ? "strong" : "span",
+                        );
+                        let end = index;
+                        while (
+                            end < result.item.filename.length &&
+                            matches.has(end) === matched
+                        ) {
+                            end++;
+                        }
+                        text.textContent = result.item.filename.slice(
+                            index,
+                            end,
+                        );
+                        filenameContainer.appendChild(text);
+                        index = end;
+                    }
+
+                    filenameContainer.addEventListener("click", () => {
+                        result.item.element.click();
+                        filePickerContainer.remove();
+                    });
+                    return filenameContainer;
+                }),
+        );
+    };
+
+    renderFiles(fuse.search(""));
+
+    document.body.appendChild(filePickerContainer);
+    let selectedIndex = -1;
+    let selectedElement: HTMLElement | null = null;
+    filePicker.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            filePickerContainer.remove();
+        } else if (event.key === "Enter" && !event.shiftKey) {
+            const selectedFile = fuse.search(filePicker.value)[0]?.item;
+            if (selectedFile) {
+                selectedFile.element.click();
+                filePickerContainer.remove();
+            }
+        } else if (
+            ["n", "p"].includes(event.key.toLowerCase()) &&
+            event.ctrlKey
+        ) {
+            const direction = event.key.toLowerCase() === "n" ? 1 : -1;
+
+            selectedIndex =
+                (selectedIndex + direction + fileList.children.length) %
+                fileList.children.length;
+            const element = fileList.children[selectedIndex] as HTMLElement;
+            element.scrollIntoView({ block: "nearest" });
+            element.style.backgroundColor = "lightblue";
+            selectedElement?.style.removeProperty("background-color");
+            selectedElement = element;
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
+    filePicker.addEventListener("input", (event) => {
+        const value = (event.target as HTMLInputElement).value;
+        renderFiles(fuse.search(value));
+    });
+
+    filePicker.focus();
+    filePickerContainer.addEventListener("focusout", () => {
+        document.body.removeChild(filePickerContainer);
+    });
+}
