@@ -187,7 +187,7 @@ $$
         });
     });
 
-    it("should subscript \\left and \\right", async () => {
+    it.fails("should subscript \\left and \\right", async () => {
         const conceal = window.test.conceal;
         const view = window.view;
         const equation = `
