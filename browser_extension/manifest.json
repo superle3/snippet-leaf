@@ -6,22 +6,19 @@
     "author": "superle3",
     "content_scripts": [
         {
-            "js": ["dist/browser_extension.js"],
+            "js": ["browser_extension.js"],
             "matches": ["<all_urls>"],
             "world": "MAIN"
         },
         {
-            "js": ["dist/settings/content_script.js"],
+            "js": ["settings/content_script.js"],
             "matches": ["<all_urls>"]
         }
     ],
     "permissions": ["storage"],
     "web_accessible_resources": [
         {
-            "resources": [
-                "dist/browser_extension.js",
-                "dist/settings/content_script.js"
-            ],
+            "resources": ["browser_extension.js", "settings/content_script.js"],
             "matches": ["<all_urls>"]
         }
     ],

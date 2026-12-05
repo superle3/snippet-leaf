@@ -19,6 +19,7 @@ const config = {
     sign: {
         channel: "unlisted",
     },
+    sourceDir: "dist",
 };
 
 export default config;
