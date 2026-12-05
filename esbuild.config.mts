@@ -329,11 +329,25 @@ function copyManifest(dev: boolean) {
         JSON.stringify(manifest),
     );
 }
+function copyFiles() {
+    for (const file of [
+        "popup.html",
+        "settings.html",
+        "popup.js",
+        "styles.css",
+    ]) {
+        writeFileSync(
+            path.resolve(`browser_extension/dist/${file}`),
+            readFileSync(path.resolve(`browser_extension/${file}`)),
+        );
+    }
+}
 
 if (web) {
     const browserCtx = await esbuild.context(browserConfig);
     browserCtx.watch().catch(() => process.exit(1));
     copyManifest(true);
+    copyFiles();
 } else if (codemirror) {
     console.log("Running in development mode, watching for changes...");
     const codemirrorCtx = await esbuild.context(codemirrorConfig);
@@ -347,6 +361,7 @@ if (web) {
     console.log("Building for production...");
     await esbuild.build(browserConfig);
     copyManifest(false);
+    copyFiles();
 }
 
 function stripUserScript(source: string) {
