@@ -1,7 +1,7 @@
-import { ViewUpdate } from "@codemirror/view";
+import type { ViewUpdate } from "@codemirror/view";
 import { StateEffect } from "@codemirror/state";
 import { invertedEffects } from "@codemirror/commands";
-import { TabstopGroup } from "../tabstop";
+import type { TabstopGroup } from "../tabstop";
 import { addTabstops } from "./tabstops_state_field";
 
 // Effects that mark the beginning and end of transactions to insert snippets
