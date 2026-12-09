@@ -7,6 +7,7 @@ execInherit("npm run lint");
 execInherit("npm run build:greasemonkey");
 execInherit("npm run web:build");
 execInherit("npm test");
+execInherit("npm -w snippetleaf run lint");
 
 const semanticBump = process.env.npm_package_version;
 

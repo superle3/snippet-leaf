@@ -38,15 +38,6 @@ jobs:
               id: build
               run: |
                   npm run web:build
-            - name: Sign Browser Extension
-              id: sign
-              env:
-                  AMO_KEY: ${{ secrets.AMO_KEY }}
-                  AMO_SECRET: ${{ secrets.AMO_SECRET }}
-              run: |
-                  npm run web:sign
-                  version=${{ steps.check_tag.outputs.VERSION }}
-                  mv browser_extension/artifacts/*.xpi browser_extension/artifacts/snippetleaf-${version}.xpi
             - name: Parse CHANGELOG.md for Release Notes
               id: parse_changelog
               run: |
@@ -75,8 +66,20 @@ jobs:
                   prerelease: ${{ steps.prerelease_check.outputs.PRERELEASE }}
                   makeLatest: true
                   immutableCreate: true
-                  artifacts: "browser_extension/artifacts/*.zip,browser_extension/artifacts/*.xpi,greasemonkey/dist/*.user.js"
-
+                  artifacts: "browser_extension/artifacts/*.zip,greasemonkey/dist/*.user.js"
+            - name: Sign Browser Extension
+              id: sign
+              env:
+                  AMO_KEY: ${{ secrets.AMO_KEY }}
+                  AMO_SECRET: ${{ secrets.AMO_SECRET }}
+              run: |
+                  npm run web:sign
+                  version=${{ steps.check_tag.outputs.VERSION }}
+                  mv browser_extension/artifacts/*.xpi browser_extension/artifacts/snippetleaf-${version}.xpi
+            - name: Upload Signed Browser Extension to release
+              run: |
+                  version=${{ steps.check_tag.outputs.VERSION }}
+                  gh release upload ${{ github.ref_name }} browser_extension/artifacts/snippetleaf-${version}.xpi
             - name: Push commit of tag
               run: |
                   git push origin $(git rev-list -n 1 ${{ github.ref_name }}):main
