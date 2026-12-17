@@ -77,6 +77,8 @@ jobs:
                   version=${{ steps.check_tag.outputs.VERSION }}
                   mv browser_extension/artifacts/*.xpi browser_extension/artifacts/snippetleaf-${version}.xpi
             - name: Upload Signed Browser Extension to release
+              env:
+                  GH_TOKEN: ${{ github.token }}
               run: |
                   version=${{ steps.check_tag.outputs.VERSION }}
                   gh release upload ${{ github.ref_name }} browser_extension/artifacts/snippetleaf-${version}.xpi
