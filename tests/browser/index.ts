@@ -90,7 +90,7 @@ const view = new EditorView({
 });
 
 const latex_suite_settings = DEFAULT_SETTINGS;
-function createLatexSuiteExtension() {
+function createLatexSuiteExtension(view: EditorView) {
     let latex_suite_extension: Extension = [];
     const updateOptions = () => {
         view.dispatch({
@@ -101,20 +101,23 @@ function createLatexSuiteExtension() {
     latex_suite_extension = main(latex_suite_settings, updateOptions);
     updateOptions();
 }
+createLatexSuiteExtension(view);
 
 function setSettings(settings: Partial<LatexSuitePluginSettings>) {
     for (const [key, value] of Object.entries(settings)) {
         const rec = latex_suite_settings as Record<string, unknown>;
         rec[key] = value;
     }
-    createLatexSuiteExtension();
+    createLatexSuiteExtension(view);
 }
 
 function createNormalView(doc: string) {
-    return new EditorView({
+    const view = new EditorView({
         extensions,
         doc,
     });
+    createLatexSuiteExtension(view);
+    return view;
 }
 
 declare module "@codemirror/view" {

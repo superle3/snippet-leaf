@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
+import { waitForLatexSuiteReady } from "./mode.test";
 
 describe("conceal", async () => {
+    beforeAll(waitForLatexSuiteReady);
     it("Simple einstein equation", async () => {
         const conceal = window.test.conceal;
         const view = window.view;

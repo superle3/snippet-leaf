@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 
-async function waitForLatexSuiteReady() {
+export async function waitForLatexSuiteReady() {
     return new Promise<void>((resolve) => {
         const listener = () => resolve();
         window.addEventListener("latex-suite-ready", listener);
@@ -11,8 +11,8 @@ async function waitForLatexSuiteReady() {
     });
 }
 
-await waitForLatexSuiteReady();
 describe("context test", () => {
+    beforeAll(waitForLatexSuiteReady);
     it("should be in normal display math", () => {
         const { view, ctx } = window;
         view.setDoc(

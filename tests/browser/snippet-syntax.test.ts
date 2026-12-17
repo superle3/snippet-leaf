@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { beforeAll, describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 
 async function waitForLatexSuiteReady() {
@@ -16,8 +16,8 @@ async function waitTasks() {
     await new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-await waitForLatexSuiteReady();
 describe("snippet syntax", () => {
+    beforeAll(waitForLatexSuiteReady);
     test.for(
         ["abc $0 ${1:abc}", "abc @0 @{1:abc}"]
             .map((replacement, i) => ({
