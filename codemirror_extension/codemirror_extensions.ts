@@ -1,34 +1,4 @@
-import {
-    EditorSelection,
-    StateEffect,
-    StateField,
-    Prec,
-    Facet,
-    ChangeSet,
-    RangeValue,
-    RangeSet,
-    RangeSetBuilder,
-    Compartment,
-} from "@codemirror/state";
-import {
-    undo,
-    redo,
-    isolateHistory,
-    invertedEffects,
-} from "@codemirror/commands";
-import {
-    Decoration,
-    EditorView,
-    ViewPlugin,
-    ViewUpdate,
-    WidgetType,
-    hoverTooltip,
-    keymap,
-} from "@codemirror/view";
-import { syntaxTree } from "@codemirror/language";
-
 import { main } from "../src/extension";
-import type { LatexSuitePluginSettings } from "src/settings/raw_settings";
 import { DEFAULT_SETTINGS } from "src/settings/default_settings";
 import { getSettingsSnippets } from "src/settings/settings_parser";
 import { getSettingsSnippetVariables } from "src/settings/settings_parser";
@@ -48,35 +18,6 @@ import {
     parseSnippetVariablesSync,
 } from "src/snippets/intermediate-parse";
 
-const _codeMirrorExt = {
-    Decoration,
-    EditorSelection,
-    EditorView,
-    Prec,
-    StateField,
-    StateEffect,
-    ViewPlugin,
-    ViewUpdate,
-    WidgetType,
-    hoverTooltip,
-    keymap,
-    syntaxTree,
-    invertedEffects,
-    ChangeSet,
-    undo,
-    redo,
-    isolateHistory,
-    Facet,
-    RangeValue,
-    RangeSet,
-    RangeSetBuilder,
-    Compartment,
-};
-export function latex_suite(
-    options: LatexSuitePluginSettings = DEFAULT_SETTINGS,
-) {
-    return main(options);
-}
 export {
     DEFAULT_SETTINGS,
     SETTINGS_EXPLANATIONS,
@@ -91,6 +32,7 @@ export {
     parseSnippets,
     parseSnippetVariablesSync,
     parseSnippetVariables,
+    main as latex_suite,
 };
 
 export type { RawSnippet, SnippetVariables } from "../src/extension";

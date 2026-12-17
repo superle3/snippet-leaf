@@ -45,7 +45,7 @@ const latex_suite_compartment = new Compartment();
 const extensions: Extension[] = [
     latex(),
     basicSetup,
-    latex_suite_compartment.of(main(DEFAULT_SETTINGS)),
+    latex_suite_compartment.of([]),
     StateField.define({
         create(state) {
             setUrl(state.doc);
@@ -89,11 +89,25 @@ const view = new EditorView({
     doc,
 });
 
+const latex_suite_settings = DEFAULT_SETTINGS;
+function createLatexSuiteExtension() {
+    let latex_suite_extension: Extension = [];
+    const updateOptions = () => {
+        view.dispatch({
+            effects: latex_suite_compartment.reconfigure(latex_suite_extension),
+        });
+    };
+
+    latex_suite_extension = main(latex_suite_settings, updateOptions);
+    updateOptions();
+}
+
 function setSettings(settings: Partial<LatexSuitePluginSettings>) {
-    const new_settings = Object.assign({}, DEFAULT_SETTINGS, settings);
-    view.dispatch({
-        effects: latex_suite_compartment.reconfigure(main(new_settings)),
-    });
+    for (const [key, value] of Object.entries(settings)) {
+        const rec = latex_suite_settings as Record<string, unknown>;
+        rec[key] = value;
+    }
+    createLatexSuiteExtension();
 }
 
 function createNormalView(doc: string) {

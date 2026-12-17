@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6 (2026-12-17)
+
+- Only enable conceal when enabled.
+
 ## 0.1.5 (2026-12-05)
 
 - Pull changes from latex suite 1.14.0-1.14.6

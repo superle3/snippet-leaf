@@ -1,30 +1,11 @@
-import type { Extension } from "@codemirror/state";
-import { keymap, type EditorView, type KeyBinding } from "@codemirror/view";
-import { updateConcealEffect } from "./editor_extensions/conceal";
-import {
-    getLatexSuiteConfig,
-    reloadLatexSuiteFacetCompartment,
-} from "./snippets/codemirror/config";
+import { type Extension } from "@codemirror/state";
+import { keymap, type KeyBinding } from "@codemirror/view";
 import type { LatexSuitePluginSettings } from "codemirror_extension/codemirror_extensions";
 
-const toggleConceal = (view: EditorView): boolean => {
-    const currentSettings = getLatexSuiteConfig(view);
-    view.dispatch({
-        effects: [
-            reloadLatexSuiteFacetCompartment(
-                {
-                    concealEnabled: !currentSettings.concealEnabled,
-                },
-                view,
-            ),
-            updateConcealEffect.of(null),
-        ],
-    });
-    return true;
-};
-
-const toggleAllFeatures = (view: EditorView): boolean => {
-    const currentSettings = getLatexSuiteConfig(view);
+const toggleAllFeatures = (
+    settings: LatexSuitePluginSettings,
+    setEditorExtensions: (settings: LatexSuitePluginSettings) => void,
+): boolean => {
     const featuresToToggle = [
         "snippetsEnabled",
         "autofractionEnabled",
@@ -32,31 +13,33 @@ const toggleAllFeatures = (view: EditorView): boolean => {
         "taboutEnabled",
         "autoEnlargeBrackets",
     ] as const satisfies Array<keyof LatexSuitePluginSettings>;
-    const on = !featuresToToggle.some((feature) => currentSettings[feature]);
-    view.dispatch({
-        effects: reloadLatexSuiteFacetCompartment(
-            featuresToToggle.reduce((acc, feature) => {
-                acc[feature] = on;
-                return acc;
-            }, {} as Partial<LatexSuitePluginSettings>),
-            view,
-        ),
+    const on = !featuresToToggle.some((feature) => settings[feature]);
+    featuresToToggle.forEach((val) => {
+        settings[val] = on;
     });
+    setEditorExtensions(settings);
     return true;
 };
 
-export const getKeymaps = (settings: LatexSuitePluginSettings): Extension => {
+export const getKeymaps = (
+    settings: LatexSuitePluginSettings,
+    setEditorExtensions: (settings: LatexSuitePluginSettings) => void,
+): Extension => {
     const keymaps: KeyBinding[] = [];
     if (settings.concealToggleKey) {
         keymaps.push({
             key: settings.concealToggleKey,
-            run: toggleConceal,
+            run: () => {
+                settings.concealEnabled = !settings.concealEnabled;
+                setEditorExtensions(settings);
+                return true;
+            },
         });
     }
     if (settings.toggleAllFeaturesKey) {
         keymaps.push({
             key: settings.toggleAllFeaturesKey,
-            run: toggleAllFeatures,
+            run: () => toggleAllFeatures(settings, setEditorExtensions),
         });
     }
     return keymap.of(keymaps);

@@ -40,10 +40,9 @@ import {
     RangeValue as RangeValueO,
 } from "./codemirror_range_objects";
 import type { LatexSuiteIntermediateSettings } from "src/settings/raw_settings";
-import type { LatexSuitePluginSettings } from "src/settings/raw_settings";
 import type { LatexSuiteFacet } from "src/settings/settings";
 import { set_codemirror_objects } from "./set_codemirror_objects";
-import type { Result } from "../src/extension";
+import type { Result, main } from "../src/extension";
 
 type CodeMirrorExt = {
     Decoration: typeof DecorationC;
@@ -152,9 +151,7 @@ const loadSettings = () => {
     let view: EditorViewC | null = null;
     let latexSuiteConfigCompartment: CompartmentC | null = null;
     let cachedSettings: LatexSuiteIntermediateSettings | null = null;
-    let main_extension_ref:
-        | ((settings: LatexSuitePluginSettings) => ExtensionC)
-        | null = null;
+    let main_extension_ref: typeof main | null = null;
     let parse_settings_ref:
         | ((
               settings: unknown,
@@ -163,7 +160,7 @@ const loadSettings = () => {
     const settingsCallback = (
         viewTemp: EditorViewC,
         latexSuiteConfigCompartmentTemp: CompartmentC,
-        main_extension: (settings: LatexSuitePluginSettings) => ExtensionC,
+        main_extension: typeof main,
         parse_settings: (
             settings: unknown,
         ) => Promise<Result<LatexSuiteIntermediateSettings, unknown>>,
@@ -175,15 +172,14 @@ const loadSettings = () => {
         if (!cachedSettings) {
             window.dispatchEvent(new CustomEvent("snippet_leaf_config_listen"));
         } else {
-            view.dispatch({
-                effects: latexSuiteConfigCompartment.reconfigure(
-                    main_extension({
-                        ...cachedSettings,
-                        snippets: cachedSettings.snippets,
-                        concealMaps: cachedSettings.concealMaps,
-                    }),
-                ),
-            });
+            let extensions: ExtensionC = [];
+            const updateOptions = () =>
+                viewTemp.dispatch({
+                    effects:
+                        latexSuiteConfigCompartmentTemp.reconfigure(extensions),
+                });
+            extensions = main_extension(cachedSettings, updateOptions);
+            updateOptions();
         }
     };
     settingsCallback.view = null as null | EditorViewC;
@@ -215,11 +211,15 @@ const loadSettings = () => {
             }
             showNotice("Snippetleaf settings updated");
             cachedSettings = parsed_settings.value;
-            viewTemp.dispatch({
-                effects: latexSuiteConfigCompartmentTemp.reconfigure(
-                    main_extension(parsed_settings.value),
-                ),
-            });
+
+            let extensions: ExtensionC = [];
+            const updateOptions = () =>
+                viewTemp.dispatch({
+                    effects:
+                        latexSuiteConfigCompartmentTemp.reconfigure(extensions),
+                });
+            extensions = main_extension(parsed_settings.value, updateOptions);
+            updateOptions();
         });
     });
     return settingsCallback;
