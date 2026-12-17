@@ -712,13 +712,11 @@ function handleTextModifiers({
     let content = doc.slice(contentNode.from, contentNode.to);
     if (/[^A-Za-z0-9 ]/.test(content)) {
         let tempContent: string | undefined;
-        if (
-            !(
-                (macro === "underline" || macro === "boldsymbol") &&
-                content[0] === "\\" &&
-                (tempContent = greek[content.slice(1)])
-            )
-        ) {
+        if (!(
+            (macro === "underline" || macro === "boldsymbol") &&
+            content[0] === "\\" &&
+            (tempContent = greek[content.slice(1)])
+        )) {
             return handled([]);
         }
         content = tempContent;

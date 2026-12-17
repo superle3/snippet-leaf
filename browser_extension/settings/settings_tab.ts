@@ -552,8 +552,7 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.snippetsTrigger)
                     .onChange(async (value: string) => {
                         this.plugin.settings.snippetsTrigger = value as
-                            | "Tab"
-                            | " ";
+                            "Tab" | " ";
                         await this.plugin.saveSettings();
                     }),
             );
@@ -1153,9 +1152,7 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.snippetDebug)
                     .onChange(async (value) => {
                         this.plugin.settings.snippetDebug = value as
-                            | "off"
-                            | "info"
-                            | "verbose";
+                            "off" | "info" | "verbose";
                         await this.plugin.saveSettings();
                     }),
             );
@@ -1261,8 +1258,7 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.concealLogLevel)
                     .onChange(async (value) => {
                         this.plugin.settings.concealLogLevel = value as
-                            | "off"
-                            | "verbose";
+                            "off" | "verbose";
                         await this.plugin.saveSettings();
                     }),
             );
@@ -1272,10 +1268,7 @@ class LatexSuiteSettingTab {
         snippetsSetting: Setting,
         config: {
             type:
-                | "snippets"
-                | "snippetVariables"
-                | "concealMaps"
-                | "textMacros";
+                "snippets" | "snippetVariables" | "concealMaps" | "textMacros";
             transform: (
                 content: string,
                 view: EditorView,

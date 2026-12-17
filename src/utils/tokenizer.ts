@@ -10,7 +10,7 @@ export interface Token {
 
 export const tokenize = (latexString: string): Token[] => {
     const tokens: Token[] = [];
-    for (let index = 0; index < latexString.length; ) {
+    for (let index = 0; index < latexString.length;) {
         const char = latexString[index]!;
 
         if (/\s/.test(char)) {

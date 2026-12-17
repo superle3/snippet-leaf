@@ -195,13 +195,11 @@ function validateSnippetVariables(
                 `Invalid snippet variable value: ${value}. Value must be strings.`,
             );
         }
-        if (
-            !(
-                typeof key === "string" &&
-                key.startsWith("${") &&
-                key.endsWith("}")
-            )
-        ) {
+        if (!(
+            typeof key === "string" &&
+            key.startsWith("${") &&
+            key.endsWith("}")
+        )) {
             throw new Error(
                 `Invalid snippet variable key: ${key}. Keys must be enclosed in \${}.`,
             );

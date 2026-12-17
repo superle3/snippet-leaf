@@ -257,8 +257,7 @@ export function traverseTree(
 }
 
 type PairedBracketParent =
-    | (PairedBrackets & { kind: "error_open" | "bracket" })
-    | null;
+    (PairedBrackets & { kind: "error_open" | "bracket" }) | null;
 export type PairedBrackets = BracketResult & {
     parent: PairedBracketParent;
     children: PairedBrackets[];

@@ -15,7 +15,7 @@
  * @property {number} [version] 1 | 2 = 2 Default can be changed in the settings and a higher version number may appear later down the line.
  */
 
-const snippets /** @type {SnippetSignature[]} */ = [
+const snippets = /** @type {SnippetSignature[]} */ [
     // Math mode
     { trigger: "mk", replacement: "\\(@0\\)", options: "tA" },
     { trigger: "dm", replacement: "\\[\n@0\n\\]", options: "tAw" },

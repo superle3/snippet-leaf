@@ -156,7 +156,7 @@ class Chunk<T extends RangeValue> {
     // `from` pos when `end == false`, `to` when `end == true`.
     findIndex(pos: number, side: number, end: boolean, startAt = 0) {
         const arr = end ? this.to : this.from;
-        for (let lo = startAt, hi = arr.length; ; ) {
+        for (let lo = startAt, hi = arr.length; ;) {
             if (lo == hi) return lo;
             const mid = (lo + hi) >> 1;
             const diff =
@@ -333,8 +333,7 @@ export class RangeSet<T extends RangeValue> {
             filterTo = this.length,
         } = updateSpec;
         const filter = updateSpec.filter as
-            | undefined
-            | ((from: number, to: number, value: T) => boolean);
+            undefined | ((from: number, to: number, value: T) => boolean);
         if (add.length == 0 && !filter) return this;
         if (sort) add = add.slice().sort(cmpRange);
         if (this.isEmpty) return add.length ? RangeSet.of(add) : this;
@@ -804,13 +803,11 @@ class LayerCursor<T extends RangeValue> {
     gotoInner(pos: number, side: number, forward: boolean) {
         while (this.chunkIndex < this.layer.chunk.length) {
             const next = this.layer.chunk[this.chunkIndex];
-            if (
-                !(
-                    (this.skip && this.skip.has(next)) ||
-                    this.layer.chunkEnd(this.chunkIndex) < pos ||
-                    next.maxPoint < this.minPoint
-                )
-            )
+            if (!(
+                (this.skip && this.skip.has(next)) ||
+                this.layer.chunkEnd(this.chunkIndex) < pos ||
+                next.maxPoint < this.minPoint
+            ))
                 break;
             this.chunkIndex++;
             forward = false;
@@ -951,7 +948,7 @@ function heapBubble<T extends RangeValue>(
     heap: LayerCursor<T>[],
     index: number,
 ) {
-    for (let cur = heap[index]; ; ) {
+    for (let cur = heap[index]; ;) {
         let childIndex = (index << 1) + 1;
         if (childIndex >= heap.length) break;
         let child = heap[childIndex];
@@ -1151,14 +1148,12 @@ function compare<T extends RangeValue>(
         const end = diff < 0 ? a.to + dPos : b.to,
             clipEnd = Math.min(end, endB);
         if (a.point || b.point) {
-            if (
-                !(
-                    a.point &&
-                    b.point &&
-                    (a.point == b.point || a.point.eq(b.point)) &&
-                    sameValues(a.activeForPoint(a.to), b.activeForPoint(b.to))
-                )
-            )
+            if (!(
+                a.point &&
+                b.point &&
+                (a.point == b.point || a.point.eq(b.point)) &&
+                sameValues(a.activeForPoint(a.to), b.activeForPoint(b.to))
+            ))
                 comparator.comparePoint(pos, clipEnd, a.point, b.point);
         } else {
             if (clipEnd > pos && !sameValues(a.active, b.active))
