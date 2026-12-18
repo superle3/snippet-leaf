@@ -32,6 +32,8 @@ import { api, type PluginSnippetApi } from "src/snippets/luasnip_api";
 import type { CodeMirrorExt } from "browser_extension/set_codemirror_objects";
 import * as v from "valibot";
 import { SettingsSchema } from "./settings/setting_schemas";
+import { createMathTooltipExtension } from "./editor_extensions/math_tooltip";
+import Temml from "temml";
 
 export function main(
     outer_settings: LatexSuitePluginSettings,
@@ -121,6 +123,13 @@ export function main(
         if (CMSettings.highlightCursorBracketsEnabled) {
             extensions.push(highlightCursorBracketsPlugin);
         }
+        if (CMSettings.mathPreviewEnabled) {
+            extensions.push(
+                createMathTooltipExtension({
+                    renderMath,
+                }),
+            );
+        }
         if (firstCall) {
             firstCall = false;
         } else {
@@ -129,6 +138,13 @@ export function main(
     }
     setEditorExtensions(outer_settings);
     return { extension: extensions };
+}
+
+function renderMath(equation: string, display: boolean) {
+    const node = document.createElement("span");
+    node.classList.add("temml-rendered");
+    Temml.render(equation, node, { displayMode: display, trust: true });
+    return node;
 }
 
 export type Result<T, E> = { ok: true; value: T } | { ok: false; error: E };

@@ -26,6 +26,7 @@ import type {
     ViewUpdate as ViewUpdateC,
     WidgetType as WidgetTypeC,
     hoverTooltip as hoverTooltipC,
+    showTooltip as showTooltipC,
 } from "@codemirror/view";
 import type { syntaxTree as syntaxTreeC } from "@codemirror/language";
 import type {
@@ -115,6 +116,7 @@ async function browser_main() {
         const RangeValue = RangeValueO as typeof RangeValueC;
         const Annotation = CodeMirror.isolateHistory.of("full")
             .constructor as typeof AnnotationC;
+        const showTooltip = getTooltipFacet(view, Facet);
         const obj = {
             ...CodeMirror,
             Facet,
@@ -123,6 +125,7 @@ async function browser_main() {
             RangeValue,
             Compartment,
             Annotation,
+            showTooltip,
         };
         set_codemirror_objects(obj);
         const {
@@ -145,6 +148,33 @@ async function browser_main() {
             parse_settings,
         );
     });
+}
+
+function getTooltipFacet(view: EditorViewC, defineFacet: typeof FacetC) {
+    // @ts-expect-error -- need to acces private variable
+    for (const plugin of view.plugins) {
+        if (!plugin.plugin) {
+            console.warn("not all have property plugin");
+            continue;
+        }
+        const plugValue = view.plugin(plugin.plugin);
+        if (plugValue === null) {
+            console.log("not all are in view.plugin");
+            continue;
+        }
+        if (!("manager" in plugValue)) {
+            continue;
+        }
+        const manager: unknown = plugValue.manager;
+        if (
+            typeof manager === "object" &&
+            manager !== null &&
+            "facet" in manager
+        ) {
+            return manager.facet as typeof showTooltipC;
+        }
+    }
+    return defineFacet.define<null, null[]>();
 }
 
 const loadSettings = () => {
