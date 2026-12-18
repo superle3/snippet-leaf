@@ -19,6 +19,18 @@ import { MappingSchema } from "src/editor_extensions/conceal_maps";
 import { mathlessArgsSchema } from "src/editor_context/default_text_areas";
 import json5 from "json5";
 
+HTMLElement.prototype.toggleClass = function (
+    className: string,
+    force?: boolean,
+) {
+    this.classList.toggle(className, force);
+};
+declare global {
+    interface HTMLElement {
+        toggleClass(className: string, force?: boolean): void;
+    }
+}
+
 class Setting {
     container_element: HTMLElement;
     setting_info: HTMLElement;
@@ -92,27 +104,28 @@ class Setting {
 
     addDropdown(callback: (dropdown: DropDownComponent) => void) {
         callback(new DropDownComponent(this.setting_control));
+        return this;
     }
 }
 
 class TextComponent {
-    container_element: HTMLInputElement;
+    inputEl: HTMLInputElement;
     constructor(container_element: HTMLElement) {
-        this.container_element = document.createElement("input");
-        this.container_element.type = "text";
-        container_element.appendChild(this.container_element);
+        this.inputEl = document.createElement("input");
+        this.inputEl.type = "text";
+        container_element.appendChild(this.inputEl);
     }
 
     setPlaceholder(placeholder: string) {
-        this.container_element.placeholder = placeholder;
+        this.inputEl.placeholder = placeholder;
         return this;
     }
     setValue(value: string) {
-        this.container_element.value = value;
+        this.inputEl.value = value;
         return this;
     }
     onChange(callback: (value: string) => void) {
-        this.container_element.addEventListener("input", (event) => {
+        this.inputEl.addEventListener("input", (event) => {
             const value = (event.target as HTMLInputElement).value;
             callback(value);
         });
@@ -301,6 +314,7 @@ class LatexSuiteSettingTab {
         } finally {
             this.displayConcealSettings();
             this.displayColorHighlightBracketsSettings();
+            this.displayPopupPreviewSettings();
             this.displayAutofractionSettings();
             this.displayMatrixShortcutsSettings();
             this.displayTaboutSettings();
@@ -552,7 +566,8 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.snippetsTrigger)
                     .onChange(async (value: string) => {
                         this.plugin.settings.snippetsTrigger = value as
-                            "Tab" | " ";
+                            | "Tab"
+                            | " ";
                         await this.plugin.saveSettings();
                     }),
             );
@@ -736,6 +751,131 @@ class LatexSuiteSettingTab {
                         await this.plugin.saveSettings();
                     }),
             );
+    }
+
+    private displayPopupPreviewSettings() {
+        const containerEl = this.containerEl;
+        this.addHeading(containerEl, "Math popup preview", "superscript");
+
+        const popup_fragment = new DocumentFragment();
+        const popup_line1 = document.createElement("div");
+        popup_line1.textContent =
+            "When inside an equation, show a popup preview window of the rendered math.";
+        const popup_space = document.createElement("br");
+        const popup_line2 = document.createElement("div");
+        popup_line2.textContent =
+            "The popup preview will be shown for all inline math equations, as well as for block math equations in Source mode.";
+        popup_fragment.append(popup_line1, popup_space, popup_line2);
+
+        const mathPreviewSetting = new Setting(containerEl)
+            .setName("Enabled")
+            .setDesc(popup_fragment);
+
+        const positionSetting = new Setting(containerEl)
+            .setName("Position")
+            .setDesc(
+                "Where to display the popup preview relative to the equation source.",
+            )
+            .addDropdown((dropdown) =>
+                dropdown
+                    .addOption("Above", "Above")
+                    .addOption("Below", "Below")
+                    .setValue(
+                        this.plugin.settings.mathPreviewPositionIsAbove
+                            ? "Above"
+                            : "Below",
+                    )
+                    .onChange(async (value) => {
+                        this.plugin.settings.mathPreviewPositionIsAbove =
+                            value === "Above";
+                        await this.plugin.saveSettings();
+                    }),
+            );
+        const cursorSetting = new Setting(containerEl)
+            .setName("Cursor symbol")
+            .setDesc(
+                `The symbol to use as the cursor in the popup preview such as ${DEFAULT_SETTINGS_RAW.mathPreviewCursor}. Leave it blank to turn it off.`,
+            )
+            .addText((text) => {
+                text.setPlaceholder(DEFAULT_SETTINGS_RAW.mathPreviewCursor)
+                    .setValue(this.plugin.settings.mathPreviewCursor)
+                    .onChange(async (value) => {
+                        this.plugin.settings.mathPreviewCursor = value;
+                        await this.plugin.saveSettings();
+                    });
+
+                const datalist = document.createElement("datalist");
+                datalist.setAttribute("id", "math-preview-cursor-list");
+
+                ["▶", "┃", "|", "\\_", "{\\mid}", "{\\triangle}"].forEach(
+                    (s) => {
+                        const option = document.createElement("option");
+                        option.value = s;
+                    },
+                );
+                text.inputEl.setAttribute("list", "math-preview-cursor-list");
+                return text;
+            });
+
+        const highlightSetting = new Setting(containerEl)
+            .setName("Highlight brackets in preview")
+            .setDesc(
+                "Whether to highlight the area within the nearest pair of brackets around the cursor in the popup preview.",
+            )
+            .addToggle((toggle) =>
+                toggle
+                    .setValue(
+                        this.plugin.settings.mathPreviewBracketHighlighting,
+                    )
+                    .onChange(async (value) => {
+                        this.plugin.settings.mathPreviewBracketHighlighting =
+                            value;
+                        await this.plugin.saveSettings();
+                    }),
+            );
+
+        const livePreviewDisplay = new Setting(containerEl)
+            .setName("Display live preview")
+            .setDesc(
+                "Whether to display the tooltip in live preview mode. " +
+                    "The cursor and bracket highlighting will only be shown in this preview and not in obsidian's preview. ",
+            )
+            .addToggle((toggle) =>
+                toggle
+                    .setValue(
+                        this.plugin.settings.mathPreviewLivePreviewDisplay,
+                    )
+                    .onChange(async (value) => {
+                        this.plugin.settings.mathPreviewLivePreviewDisplay =
+                            value;
+                        await this.plugin.saveSettings();
+                    }),
+            );
+
+        const mathPreviewDependentSettings: Setting[] = [
+            positionSetting,
+            cursorSetting,
+            highlightSetting,
+            livePreviewDisplay,
+        ];
+        mathPreviewDependentSettings.forEach((setting) =>
+            setting.container_element.toggleClass(
+                "hidden",
+                !this.plugin.settings.mathPreviewEnabled,
+            ),
+        );
+
+        mathPreviewSetting.addToggle((toggle) =>
+            toggle
+                .setValue(this.plugin.settings.mathPreviewEnabled)
+                .onChange(async (value) => {
+                    this.plugin.settings.mathPreviewEnabled = value;
+                    mathPreviewDependentSettings.forEach((setting) =>
+                        setting.container_element.toggleClass("hidden", !value),
+                    );
+                    await this.plugin.saveSettings();
+                }),
+        );
     }
 
     displayAutofractionSettings() {
@@ -1152,7 +1292,9 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.snippetDebug)
                     .onChange(async (value) => {
                         this.plugin.settings.snippetDebug = value as
-                            "off" | "info" | "verbose";
+                            | "off"
+                            | "info"
+                            | "verbose";
                         await this.plugin.saveSettings();
                     }),
             );
@@ -1258,7 +1400,8 @@ class LatexSuiteSettingTab {
                     .setValue(this.plugin.settings.concealLogLevel)
                     .onChange(async (value) => {
                         this.plugin.settings.concealLogLevel = value as
-                            "off" | "verbose";
+                            | "off"
+                            | "verbose";
                         await this.plugin.saveSettings();
                     }),
             );
@@ -1268,7 +1411,10 @@ class LatexSuiteSettingTab {
         snippetsSetting: Setting,
         config: {
             type:
-                "snippets" | "snippetVariables" | "concealMaps" | "textMacros";
+                | "snippets"
+                | "snippetVariables"
+                | "concealMaps"
+                | "textMacros";
             transform: (
                 content: string,
                 view: EditorView,

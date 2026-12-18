@@ -49,6 +49,11 @@ const key_record = {
     textMacros: true,
     autofractionSpaceSymbols: true,
     concealLogLevel: true,
+    mathPreviewEnabled: true,
+    mathPreviewPositionIsAbove: true,
+    mathPreviewCursor: true,
+    mathPreviewBracketHighlighting: true,
+    mathPreviewLivePreviewDisplay: true,
 } satisfies { [K in keyof typeof DEFAULT_SETTINGS]: boolean };
 const settings_tab = readFileSync(
     "browser_extension/settings/settings_tab.ts",

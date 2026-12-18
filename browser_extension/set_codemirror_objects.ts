@@ -24,6 +24,7 @@ import type {
     ViewUpdate as ViewUpdateC,
     WidgetType as WidgetTypeC,
     hoverTooltip as hoverTooltipC,
+    showTooltip as showTooltipC,
 } from "@codemirror/view";
 import type { syntaxTree as syntaxTreeC } from "@codemirror/language";
 import type { invertedEffects as invertedEffectsC } from "@codemirror/commands";
@@ -52,6 +53,7 @@ export type CodeMirrorExt = {
     RangeSetBuilder: typeof RangeSetBuilderC;
     Compartment: typeof CompartmentC;
     Annotation: typeof AnnotationC;
+    showTooltip: typeof showTooltipC;
 };
 export let Decoration: typeof DecorationC;
 export let EditorSelection: typeof EditorSelectionC;
@@ -76,6 +78,7 @@ export let RangeValue: typeof RangeValueC;
 export let RangeSetBuilder: typeof RangeSetBuilderC;
 export let Compartment: typeof CompartmentC;
 export let Annotation: typeof AnnotationC;
+export let showTooltip: typeof showTooltipC;
 
 export function set_codemirror_objects(codemirror_objects: CodeMirrorExt) {
     Decoration = codemirror_objects.Decoration;
@@ -101,4 +104,5 @@ export function set_codemirror_objects(codemirror_objects: CodeMirrorExt) {
     RangeSetBuilder = codemirror_objects.RangeSetBuilder;
     Compartment = codemirror_objects.Compartment;
     Annotation = codemirror_objects.Annotation;
+    showTooltip = codemirror_objects.showTooltip;
 }
